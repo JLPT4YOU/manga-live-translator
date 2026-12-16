@@ -154,9 +154,14 @@ export function ReaderWorkspace({
     (nextIndex: number) => {
       if (nextIndex < 0 || nextIndex >= pages.length) return;
       setCurrentPageIndex(nextIndex);
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      if (readingLayout === 'scroll') {
+        jumpToScrollPage(nextIndex);
+        onReadingProgressChange?.(nextIndex);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }
     },
-    [pages.length]
+    [pages.length, readingLayout, jumpToScrollPage, onReadingProgressChange]
   );
 
   useEffect(() => {
@@ -226,6 +231,7 @@ export function ReaderWorkspace({
           onEnterFocusMode={onEnterFocusMode}
           onRefreshChapterPages={onRefreshChapterPages}
           isExtracting={isExtracting}
+          onJumpToPage={goToPage}
         />
       )}
 

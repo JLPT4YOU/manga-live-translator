@@ -117,3 +117,9 @@
   - Supabase Migration (`add_last_page_index_to_mangaflow_chapters`): Thêm cột `last_page_index` vào bảng `mangaflow_chapters`.
   - `server/utils/supabaseStore.ts`, `server/routes/cacheRoute.ts`, `server/index.ts`: Thêm endpoint `PATCH /api/cache/progress`.
   - `src/utils/chapterCacheDb.ts`, `src/components/hero/HistoryList.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/App.tsx`: Tự động lưu `lastPageIndex` (debounce `400ms`), hiển thị `Đang đọc: Tr.X/Y` ở Lịch sử và nhảy thẳng tới trang đang đọc dở khi mở lại.
+
+## Giai đoạn 18: Hỏi Đọc Tiếp / Từ Đầu & Lưu Tiến Độ Ở Cả Chế Độ Cuộn Dọc
+- **Mục tiêu**: Hỗ trợ lưu vị trí trang đang đọc ở cả chế độ Cuộn dọc (`scroll`) và luôn hỏi người dùng muốn đọc tiếp từ trang dở hay đọc lại từ đầu khi mở truyện.
+- **Thay đổi**:
+  - `src/components/reader/ResumePromptDialog.tsx`: Native `<dialog>` hỏi chọn **Đọc tiếp Trang X** hoặc **Đọc từ đầu (Trang 1)**.
+  - `src/components/reader/MangaPageCard.tsx`, `src/components/reader/ReaderWorkspace.tsx`: Theo dõi trang ở giữa màn hình khi cuộn (`IntersectionObserver`) để lưu tiến độ và tự động cuộn mượt tới đúng trang khi chọn Đọc tiếp.

@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
   CheckCheck,
+  CornerDownLeft,
   Download,
   Loader2,
   Maximize2,
@@ -39,6 +41,7 @@ interface ReaderToolbarProps {
   onEnterFocusMode: () => void;
   onRefreshChapterPages?: () => void;
   isExtracting?: boolean;
+  onJumpToPage?: (pageIndex: number) => void;
 }
 
 export function ReaderToolbar({
@@ -63,7 +66,17 @@ export function ReaderToolbar({
   onEnterFocusMode,
   onRefreshChapterPages,
   isExtracting = false,
+  onJumpToPage,
 }: ReaderToolbarProps) {
+  const [jumpInput, setJumpInput] = useState('');
+
+  const handleJumpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = Number(jumpInput.trim());
+    if (!Number.isFinite(num) || num < 1 || num > totalPages) return;
+    onJumpToPage?.(Math.floor(num) - 1);
+    setJumpInput('');
+  };
   return (
     <div className="mb-3 rounded-2xl border border-white/10 bg-[#12141E]/90 p-2.5 shadow-xl backdrop-blur-md sm:mb-5 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -144,6 +157,32 @@ export function ReaderToolbar({
               <CheckCheck className="h-3.5 w-3.5" />
               <span>Dịch hết</span>
             </button>
+          )}
+
+          {onJumpToPage && totalPages > 1 && (
+            <form
+              onSubmit={handleJumpSubmit}
+              className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2 py-1"
+            >
+              <input
+                type="number"
+                min={1}
+                max={totalPages}
+                value={jumpInput}
+                onChange={(e) => setJumpInput(e.target.value)}
+                placeholder={`Tới tr. (1-${totalPages})`}
+                aria-label="Nhập số trang muốn nhảy tới"
+                className="w-24 bg-transparent text-[11px] font-semibold text-white placeholder-slate-400 focus:outline-none sm:w-28 sm:text-xs"
+              />
+              <button
+                type="submit"
+                title="Nhảy tới trang này (Enter)"
+                className="inline-flex cursor-pointer items-center gap-0.5 rounded-lg bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500 hover:text-slate-950"
+              >
+                <span>Đi</span>
+                <CornerDownLeft className="h-3 w-3" />
+              </button>
+            </form>
           )}
 
           {onRefreshChapterPages && !meta.isDemo && (
