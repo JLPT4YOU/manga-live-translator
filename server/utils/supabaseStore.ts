@@ -5,6 +5,7 @@ export interface SupabaseChapterRow {
   strategy: string;
   total_pages: number;
   done_pages: number;
+  last_page_index: number;
   pages_urls: string[];
   updated_at: string;
 }
@@ -51,7 +52,7 @@ async function sbFetch(path: string, init: RequestInit = {}): Promise<Response> 
 export async function listSupabaseChapters(limit = 30): Promise<SupabaseChapterRow[]> {
   if (!isSupabaseEnabled()) return [];
   const res = await sbFetch(
-    `mangaflow_chapters?select=source_url,title,referer,strategy,total_pages,done_pages,pages_urls,updated_at&order=updated_at.desc&limit=${limit}`
+    `mangaflow_chapters?select=source_url,title,referer,strategy,total_pages,done_pages,last_page_index,pages_urls,updated_at&order=updated_at.desc&limit=${limit}`
   );
   if (!res.ok) return [];
   return (await res.json()) as SupabaseChapterRow[];
@@ -86,6 +87,7 @@ export async function upsertSupabaseChapter(row: {
   strategy: string;
   total_pages: number;
   done_pages: number;
+  last_page_index?: number;
   pages_urls: string[];
 }): Promise<void> {
   if (!isSupabaseEnabled()) return;
@@ -131,6 +133,21 @@ export async function upsertSupabasePageTranslation(page: SupabasePageRow): Prom
       }),
     });
   }
+}
+
+export async function updateSupabaseReadingProgress(
+  sourceUrl: string,
+  lastPageIndex: number
+): Promise<void> {
+  if (!isSupabaseEnabled()) return;
+  const encoded = encodeURIComponent(sourceUrl);
+  await sbFetch(`mangaflow_chapters?source_url=eq.${encoded}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      last_page_index: Math.max(0, Math.floor(lastPageIndex)),
+      updated_at: new Date().toISOString(),
+    }),
+  });
 }
 
 export async function deleteSupabaseChapter(sourceUrl: string): Promise<void> {

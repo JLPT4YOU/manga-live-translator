@@ -4,6 +4,7 @@ import {
   getSupabaseChapterWithPages,
   isSupabaseEnabled,
   listSupabaseChapters,
+  updateSupabaseReadingProgress,
   upsertSupabaseChapter,
   upsertSupabasePageTranslation,
 } from '../utils/supabaseStore.ts';
@@ -54,6 +55,7 @@ export async function handleSaveChapterMeta(req: Request, res: Response): Promis
       strategy?: string;
       totalPages?: number;
       donePages?: number;
+      lastPageIndex?: number;
       pagesUrls?: string[];
     };
     if (!body.sourceUrl) {
@@ -67,6 +69,7 @@ export async function handleSaveChapterMeta(req: Request, res: Response): Promis
       strategy: body.strategy || 'html-dom',
       total_pages: Number(body.totalPages || 0),
       done_pages: Number(body.donePages || 0),
+      ...(typeof body.lastPageIndex === 'number' ? { last_page_index: body.lastPageIndex } : {}),
       pages_urls: Array.isArray(body.pagesUrls) ? body.pagesUrls : [],
     });
     res.json({ ok: true });
@@ -105,6 +108,25 @@ export async function handleSaveTranslatedPage(req: Request, res: Response): Pro
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Lỗi lưu trang dịch lên Supabase.';
+    res.status(500).json({ error: message });
+  }
+}
+
+export async function handleUpdateReadingProgress(req: Request, res: Response): Promise<void> {
+  try {
+    if (!isSupabaseEnabled()) {
+      res.json({ ok: false });
+      return;
+    }
+    const body = req.body as { sourceUrl?: string; lastPageIndex?: number };
+    if (!body.sourceUrl || typeof body.lastPageIndex !== 'number') {
+      res.status(400).json({ error: 'Thiếu sourceUrl hoặc lastPageIndex.' });
+      return;
+    }
+    await updateSupabaseReadingProgress(body.sourceUrl.trim(), body.lastPageIndex);
+    res.json({ ok: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Lỗi cập nhật tiến độ đọc.';
     res.status(500).json({ error: message });
   }
 }

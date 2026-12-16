@@ -40,6 +40,7 @@ interface ReaderWorkspaceProps {
   onExitFocusMode: () => void;
   onRefreshChapterPages?: () => void;
   isExtracting?: boolean;
+  onReadingProgressChange?: (pageIndex: number) => void;
 }
 
 export function ReaderWorkspace({
@@ -69,19 +70,29 @@ export function ReaderWorkspace({
   onExitFocusMode,
   onRefreshChapterPages,
   isExtracting = false,
+  onReadingProgressChange,
 }: ReaderWorkspaceProps) {
-  const [currentPageIndex, setCurrentPageIndex] = useState(0);
+  const [currentPageIndex, setCurrentPageIndex] = useState(meta.lastPageIndex || 0);
   const [exportProgress, setExportProgress] = useState<string | null>(null);
   const preloadedUrlsRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
   useEffect(() => {
-    setCurrentPageIndex(0);
+    const resumeIdx = Math.max(0, Math.min(meta.lastPageIndex || 0, Math.max(0, pages.length - 1)));
+    setCurrentPageIndex(resumeIdx);
     preloadedUrlsRef.current.clear();
+    // Only reset when switching chapters or reloading page list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meta.sourceUrl, pages.length]);
 
   const safeIndex = Math.min(currentPageIndex, Math.max(0, pages.length - 1));
   const canGoPrev = safeIndex > 0;
   const canGoNext = safeIndex < pages.length - 1;
+
+  useEffect(() => {
+    if (readingLayout === 'paged' && pages.length > 0 && onReadingProgressChange) {
+      onReadingProgressChange(safeIndex);
+    }
+  }, [readingLayout, safeIndex, pages.length, onReadingProgressChange]);
 
   // Smart translation prefetch (+3 pages) + instant browser image preloading for zero-lag Next click
   useEffect(() => {

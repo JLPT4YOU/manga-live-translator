@@ -7,6 +7,7 @@ import {
   deleteCachedChapter,
   listChapterHistory,
   saveCachedChapter,
+  saveReadingProgress,
   type CachedChapterRecord,
 } from './utils/chapterCacheDb.ts';
 import { HeaderBar } from './components/layout/HeaderBar.tsx';
@@ -151,6 +152,25 @@ export function App() {
     refreshHistory();
   };
 
+  const handleReadingProgressChange = useCallback(
+    (pageIndex: number) => {
+      if (!chapterMeta || chapterMeta.isDemo) return;
+      setChapterMeta((prev) => (prev ? { ...prev, lastPageIndex: pageIndex } : prev));
+    },
+    [chapterMeta?.sourceUrl, chapterMeta?.isDemo]
+  );
+
+  // Debounced sync of reading position to Supabase & IndexedDB
+  useEffect(() => {
+    if (!chapterMeta || chapterMeta.isDemo || typeof chapterMeta.lastPageIndex !== 'number') return;
+    const url = chapterMeta.sourceUrl;
+    const idx = chapterMeta.lastPageIndex;
+    const timer = setTimeout(() => {
+      void saveReadingProgress(url, idx);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [chapterMeta?.sourceUrl, chapterMeta?.isDemo, chapterMeta?.lastPageIndex]);
+
   const handleDeleteHistory = async (sourceUrl: string) => {
     await deleteCachedChapter(sourceUrl);
     refreshHistory();
@@ -226,6 +246,7 @@ export function App() {
           onExitFocusMode={exitFocusMode}
           onRefreshChapterPages={() => void loadFromUrl(chapterMeta.sourceUrl, settings.webpOnly, true)}
           isExtracting={isExtracting}
+          onReadingProgressChange={handleReadingProgressChange}
         />
       )}
 

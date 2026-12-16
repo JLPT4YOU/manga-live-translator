@@ -110,3 +110,10 @@
 - **Thay đổi**:
   - `server/utils/sequentialProbe.ts`: Thêm retry khi gặp lỗi mạng/timeout và fallback thử đuôi ảnh (`.webp`/`.jpg`/`.png`/`.jpeg`).
   - `src/hooks/useChapterLoader.ts`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/App.tsx`: Thêm nút **Quét lại trang** (`forceRefresh = true`), tự động ghép lại toàn bộ bản dịch đã lưu trong Supabase theo URL ảnh.
+
+## Giai đoạn 17: Lưu Vị Trí Trang Đang Đọc Dở & Tự Nhảy Trang Khi Mở Lại
+- **Mục tiêu**: Ghi nhớ chính xác trang người dùng đang đọc dở trên cả Supabase và IndexedDB, hiển thị trên Lịch sử và tự động mở lại đúng trang đó.
+- **Thay đổi**:
+  - Supabase Migration (`add_last_page_index_to_mangaflow_chapters`): Thêm cột `last_page_index` vào bảng `mangaflow_chapters`.
+  - `server/utils/supabaseStore.ts`, `server/routes/cacheRoute.ts`, `server/index.ts`: Thêm endpoint `PATCH /api/cache/progress`.
+  - `src/utils/chapterCacheDb.ts`, `src/components/hero/HistoryList.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/App.tsx`: Tự động lưu `lastPageIndex` (debounce `400ms`), hiển thị `Đang đọc: Tr.X/Y` ở Lịch sử và nhảy thẳng tới trang đang đọc dở khi mở lại.

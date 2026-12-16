@@ -41,9 +41,17 @@ export function HistoryList({ history, onOpenItem, onDeleteItem }: HistoryListPr
                 <div className="truncate text-xs font-bold text-white group-hover:text-amber-300">
                   {item.meta.title}
                 </div>
-                <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
+                  {(item.lastPageIndex || 0) > 0 && (
+                    <>
+                      <span className="font-semibold text-amber-300">
+                        Đang đọc: Tr.{(item.lastPageIndex || 0) + 1}/{item.totalPages}
+                      </span>
+                      <span>•</span>
+                    </>
+                  )}
                   <span className="text-emerald-300">
-                    {item.doneCount}/{item.totalPages} trang
+                    Đã dịch {item.doneCount}/{item.totalPages}
                   </span>
                   <span>•</span>
                   <span className="inline-flex items-center gap-1">

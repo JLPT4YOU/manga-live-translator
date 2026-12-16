@@ -58,4 +58,5 @@ export interface ChapterMeta {
   strategy: string;
   isDemo?: boolean;
   filteredWebpCount?: number;
+  lastPageIndex?: number;
 }

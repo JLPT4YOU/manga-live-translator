@@ -7,6 +7,7 @@ export interface CachedChapterRecord {
   updatedAt: number;
   doneCount: number;
   totalPages: number;
+  lastPageIndex?: number;
 }
 
 const DB_NAME = 'mangaflow_cache_v1';
@@ -43,6 +44,7 @@ export async function getCachedChapter(sourceUrl: string): Promise<CachedChapter
           strategy: string;
           total_pages: number;
           done_pages: number;
+          last_page_index?: number;
           pages_urls: string[];
           updated_at: string;
         };
@@ -80,11 +82,13 @@ export async function getCachedChapter(sourceUrl: string): Promise<CachedChapter
             sourceUrl: data.chapter.source_url,
             referer,
             strategy: data.chapter.strategy,
+            lastPageIndex: data.chapter.last_page_index || 0,
           },
           pages,
           updatedAt: Date.parse(data.chapter.updated_at) || Date.now(),
           doneCount: pages.filter((p) => p.status === 'done').length,
           totalPages: pages.length,
+          lastPageIndex: data.chapter.last_page_index || 0,
         };
       }
     }
@@ -124,6 +128,7 @@ export async function saveCachedChapter(
     updatedAt: Date.now(),
     doneCount: sanitizedPages.filter((p) => p.status === 'done').length,
     totalPages: sanitizedPages.length,
+    lastPageIndex: meta.lastPageIndex || 0,
   };
 
   // 1. Save to local IndexedDB
@@ -151,6 +156,7 @@ export async function saveCachedChapter(
         strategy: meta.strategy,
         totalPages: pages.length,
         donePages: record.doneCount,
+        lastPageIndex: meta.lastPageIndex,
         pagesUrls: pages.map((p) => p.originalUrl),
       }),
     });
@@ -190,6 +196,7 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
           strategy: string;
           total_pages: number;
           done_pages: number;
+          last_page_index?: number;
           pages_urls: string[];
           updated_at: string;
         }>;
@@ -202,11 +209,13 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
             sourceUrl: c.source_url,
             referer: c.referer,
             strategy: c.strategy,
+            lastPageIndex: c.last_page_index || 0,
           },
           pages: [],
           updatedAt: Date.parse(c.updated_at) || Date.now(),
           doneCount: c.done_pages,
           totalPages: c.total_pages,
+          lastPageIndex: c.last_page_index || 0,
         }));
       }
     }
@@ -225,6 +234,46 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
     return all.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_HISTORY_ITEMS);
   } catch {
     return [];
+  }
+}
+
+export async function saveReadingProgress(
+  sourceUrl: string,
+  lastPageIndex: number
+): Promise<void> {
+  const cleanUrl = sourceUrl.trim();
+  if (!cleanUrl) return;
+
+  try {
+    const db = await openCacheDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const getReq = store.get(cleanUrl);
+      getReq.onsuccess = () => {
+        const rec = getReq.result as CachedChapterRecord | undefined;
+        if (rec) {
+          rec.lastPageIndex = lastPageIndex;
+          rec.meta = { ...rec.meta, lastPageIndex };
+          rec.updatedAt = Date.now();
+          store.put(rec);
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // ignore
+  }
+
+  try {
+    await fetch('/api/cache/progress', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceUrl: cleanUrl, lastPageIndex }),
+    });
+  } catch {
+    // ignore
   }
 }
 
