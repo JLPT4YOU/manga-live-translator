@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MangaPageItem, SpeechBubble, TranslatorSettings } from '../types/manga.types.ts';
 
 const MAX_CONCURRENT_TRANSLATIONS = 3;
-const SMART_LOOKAHEAD_PAGES = 3;
-const PREFETCH_DEBOUNCE_MS = 180;
+const SMART_LOOKAHEAD_PAGES = 5;
+const PREFETCH_DEBOUNCE_MS = 120;
 
 export function useLazyTranslation(settings: TranslatorSettings, hasActiveApiKey: boolean) {
   const [pages, setPages] = useState<MangaPageItem[]>([]);

@@ -78,7 +78,7 @@ export function ReaderToolbar({
               </span>
             )}
             {readingLayout === 'paged' && (
-              <span className="ml-1.5 text-sky-300">• Đệm thông minh +3 trang kế</span>
+              <span className="ml-1.5 text-sky-300">• Đệm thông minh +5 trang kế</span>
             )}
             {totalTokens > 0 && (
               <span className="ml-1.5 text-amber-300">

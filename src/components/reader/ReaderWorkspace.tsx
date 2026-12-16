@@ -91,7 +91,7 @@ export function ReaderWorkspace({
       onSmartFocusPage(safeIndex);
     }
 
-    for (let offset = 1; offset <= 3; offset += 1) {
+    for (let offset = 1; offset <= 5; offset += 1) {
       const nextPage = pages[safeIndex + offset];
       if (!nextPage || preloadedUrlsRef.current.has(nextPage.displayUrl)) continue;
       const img = new Image();
@@ -100,7 +100,7 @@ export function ReaderWorkspace({
       preloadedUrlsRef.current.set(nextPage.displayUrl, img);
     }
 
-    if (preloadedUrlsRef.current.size > 10) {
+    if (preloadedUrlsRef.current.size > 14) {
       const oldestKey = preloadedUrlsRef.current.keys().next().value;
       if (oldestKey) preloadedUrlsRef.current.delete(oldestKey);
     }
