@@ -9,8 +9,8 @@ const IMAGE_HEADERS = {
   Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
 };
 
-const MAX_SEQUENTIAL_IMAGES = 150;
-const PROBE_BATCH_SIZE = 6;
+const MAX_SEQUENTIAL_IMAGES = 500;
+const PROBE_BATCH_SIZE = 10;
 
 /**
  * Detects if a single image URL ends with a page number (e.g. .../1.webp, .../001.webp, .../page-1.jpg).
@@ -170,8 +170,8 @@ export async function probeSequentialHtmlPages(
   referer: string,
   extractSingleImage: (html: string, pageUrl: string) => string | null
 ): Promise<string[]> {
-  const MAX_HTML_PAGES = 60;
-  const BATCH = 4;
+  const MAX_HTML_PAGES = 250;
+  const BATCH = 8;
   const collected = [firstImageUrl];
   const seen = new Set<string>([firstImageUrl]);
   let cursor = pattern.startNum + 1;

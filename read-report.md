@@ -77,3 +77,11 @@
   - `src/utils/exportTranslatedManga.ts`: Vẽ burn-in bong bóng thoại & chữ Tiếng Việt lên Canvas rồi xuất file `.html` tự chứa đọc offline trên mọi thiết bị.
   - `src/components/hero/HistoryList.tsx`, `src/components/hero/HeroLauncher.tsx`, `src/hooks/useChapterLoader.ts`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/App.tsx`: Hiển thị danh sách truyện đã lưu, tự động khôi phục từ Cache (0 token) và nút **Tải về (.html)**.
 - **Kiểm thử**: `npm run build` pass (`847ms` / `tsc --noEmit` 0 lỗi), toàn bộ file đều `< 200` dòng.
+
+## Giai đoạn 12: Tích Hợp Backend SQL Supabase, Nâng Giới Hạn 500 Trang & Cấu Hình Render
+- **Mục tiêu**: Hỗ trợ chương truyện dài >200 trang, lưu trữ toàn bộ bản dịch tập trung trên PostgreSQL (Supabase) để dùng chung mọi thiết bị, và cấu hình sẵn deploy Render.
+- **Thay đổi**:
+  - `server/utils/sequentialProbe.ts`: Nâng giới hạn `MAX_SEQUENTIAL_IMAGES` lên `500` (batch `10`), `MAX_HTML_PAGES` lên `250` (batch `8`).
+  - Supabase Migration (`create_mangaflow_translation_tables`): Tạo 2 bảng `public.mangaflow_chapters` và `public.mangaflow_page_translations` trên project `cmpqiisqkmwrstpittlv`.
+  - `server/utils/supabaseStore.ts`, `server/routes/cacheRoute.ts`, `server/index.ts`, `src/utils/chapterCacheDb.ts`: Lưu & đọc Cache trực tiếp qua Supabase PostgREST (fallback IndexedDB).
+  - `render.yaml`: Khai báo Render Web Service (`npm install && npm run build`, `npm run preview`).

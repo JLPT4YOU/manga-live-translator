@@ -1,4 +1,4 @@
-import type { ChapterMeta, MangaPageItem } from '../types/manga.types.ts';
+import type { ChapterMeta, MangaPageItem, SpeechBubble } from '../types/manga.types.ts';
 
 export interface CachedChapterRecord {
   sourceUrl: string;
@@ -30,11 +30,73 @@ function openCacheDb(): Promise<IDBDatabase> {
 }
 
 export async function getCachedChapter(sourceUrl: string): Promise<CachedChapterRecord | null> {
+  const cleanUrl = sourceUrl.trim();
+  try {
+    const remoteRes = await fetch(`/api/cache/chapter?sourceUrl=${encodeURIComponent(cleanUrl)}`);
+    if (remoteRes.ok) {
+      const data = (await remoteRes.json()) as {
+        found: boolean;
+        chapter?: {
+          source_url: string;
+          title: string;
+          referer: string;
+          strategy: string;
+          total_pages: number;
+          done_pages: number;
+          pages_urls: string[];
+          updated_at: string;
+        };
+        pages?: Array<{
+          page_index: number;
+          image_url: string;
+          bubbles: SpeechBubble[];
+          used_model?: string;
+          tokens_used?: number;
+        }>;
+      };
+
+      if (data.found && data.chapter && Array.isArray(data.chapter.pages_urls) && data.chapter.pages_urls.length > 0) {
+        const translatedMap = new Map((data.pages || []).map((p) => [p.page_index, p]));
+        const referer = data.chapter.referer || '';
+        const pages: MangaPageItem[] = data.chapter.pages_urls.map((pageUrl, idx) => {
+          const saved = translatedMap.get(idx);
+          return {
+            id: `sb-page-${idx}-${Date.now()}`,
+            index: idx,
+            originalUrl: pageUrl,
+            displayUrl: `/api/image-proxy?url=${encodeURIComponent(pageUrl)}&referer=${encodeURIComponent(referer)}`,
+            referer,
+            status: saved ? 'done' : 'idle',
+            bubbles: saved?.bubbles || [],
+            usedModel: saved?.used_model,
+            tokensUsed: saved?.tokens_used,
+          };
+        });
+
+        return {
+          sourceUrl: data.chapter.source_url,
+          meta: {
+            title: data.chapter.title,
+            sourceUrl: data.chapter.source_url,
+            referer,
+            strategy: data.chapter.strategy,
+          },
+          pages,
+          updatedAt: Date.parse(data.chapter.updated_at) || Date.now(),
+          doneCount: pages.filter((p) => p.status === 'done').length,
+          totalPages: pages.length,
+        };
+      }
+    }
+  } catch {
+    // fallback to IndexedDB
+  }
+
   try {
     const db = await openCacheDb();
     return await new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).get(sourceUrl.trim());
+      const req = tx.objectStore(STORE_NAME).get(cleanUrl);
       req.onsuccess = () => resolve((req.result as CachedChapterRecord) || null);
       req.onerror = () => resolve(null);
     });
@@ -64,6 +126,7 @@ export async function saveCachedChapter(
     totalPages: sanitizedPages.length,
   };
 
+  // 1. Save to local IndexedDB
   try {
     const db = await openCacheDb();
     await new Promise<void>((resolve, reject) => {
@@ -73,11 +136,84 @@ export async function saveCachedChapter(
       tx.onerror = () => reject(tx.error);
     });
   } catch {
-    // Ignore storage quota / private mode failures silently
+    // ignore local quota issues
+  }
+
+  // 2. Sync to Supabase PostgreSQL via backend API
+  try {
+    await fetch('/api/cache/chapter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sourceUrl: record.sourceUrl,
+        title: meta.title,
+        referer: meta.referer,
+        strategy: meta.strategy,
+        totalPages: pages.length,
+        donePages: record.doneCount,
+        pagesUrls: pages.map((p) => p.originalUrl),
+      }),
+    });
+
+    const donePages = sanitizedPages.filter((p) => p.status === 'done');
+    await Promise.all(
+      donePages.map((p) =>
+        fetch('/api/cache/page', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sourceUrl: record.sourceUrl,
+            pageIndex: p.index,
+            imageUrl: p.originalUrl,
+            bubbles: p.bubbles,
+            usedModel: p.usedModel,
+            tokensUsed: p.tokensUsed || 0,
+          }),
+        })
+      )
+    );
+  } catch {
+    // ignore offline sync errors
   }
 }
 
 export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
+  try {
+    const res = await fetch('/api/cache/history');
+    if (res.ok) {
+      const data = (await res.json()) as {
+        enabled: boolean;
+        chapters: Array<{
+          source_url: string;
+          title: string;
+          referer: string;
+          strategy: string;
+          total_pages: number;
+          done_pages: number;
+          pages_urls: string[];
+          updated_at: string;
+        }>;
+      };
+      if (data.enabled && Array.isArray(data.chapters)) {
+        return data.chapters.map((c) => ({
+          sourceUrl: c.source_url,
+          meta: {
+            title: c.title,
+            sourceUrl: c.source_url,
+            referer: c.referer,
+            strategy: c.strategy,
+          },
+          pages: [],
+          updatedAt: Date.parse(c.updated_at) || Date.now(),
+          doneCount: c.done_pages,
+          totalPages: c.total_pages,
+        }));
+      }
+    }
+  } catch {
+    // fallback to local IndexedDB
+  }
+
   try {
     const db = await openCacheDb();
     const all = await new Promise<CachedChapterRecord[]>((resolve) => {
@@ -86,7 +222,6 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
       req.onsuccess = () => resolve((req.result as CachedChapterRecord[]) || []);
       req.onerror = () => resolve([]);
     });
-
     return all.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_HISTORY_ITEMS);
   } catch {
     return [];
@@ -94,11 +229,19 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
 }
 
 export async function deleteCachedChapter(sourceUrl: string): Promise<void> {
+  const cleanUrl = sourceUrl.trim();
+  try {
+    await fetch(`/api/cache/chapter?sourceUrl=${encodeURIComponent(cleanUrl)}`, {
+      method: 'DELETE',
+    });
+  } catch {
+    // ignore
+  }
   try {
     const db = await openCacheDb();
     await new Promise<void>((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(sourceUrl.trim());
+      tx.objectStore(STORE_NAME).delete(cleanUrl);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });

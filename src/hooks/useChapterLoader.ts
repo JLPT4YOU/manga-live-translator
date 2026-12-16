@@ -82,9 +82,23 @@ export function useChapterLoader(
     }
   };
 
-  const openFromCacheRecord = (record: CachedChapterRecord) => {
+  const openFromCacheRecord = async (record: CachedChapterRecord) => {
     setExtractError(null);
-    onPagesLoaded(record.pages, record.meta, true);
+    if (record.pages.length > 0) {
+      onPagesLoaded(record.pages, record.meta, true);
+      return;
+    }
+    setIsExtracting(true);
+    try {
+      const full = await getCachedChapter(record.sourceUrl);
+      if (full && full.pages.length > 0) {
+        onPagesLoaded(full.pages, full.meta, true);
+      } else {
+        await loadFromUrl(record.sourceUrl, true, true);
+      }
+    } finally {
+      setIsExtracting(false);
+    }
   };
 
   const loadDemoChapter = () => {
