@@ -7,6 +7,38 @@ const IMAGE_HEADERS = {
   Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
 };
 
+interface CachedImageEntry {
+  buffer: Buffer;
+  contentType: string;
+  cachedAt: number;
+}
+
+const MAX_CACHED_IMAGES = 32;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const imageCache = new Map<string, CachedImageEntry>();
+const inflightFetches = new Map<string, Promise<{ buffer: Buffer; contentType: string }>>();
+
+function readFromImageCache(key: string): CachedImageEntry | null {
+  const entry = imageCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > CACHE_TTL_MS) {
+    imageCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  imageCache.delete(key);
+  imageCache.set(key, entry);
+  return entry;
+}
+
+function writeToImageCache(key: string, entry: CachedImageEntry): void {
+  if (imageCache.size >= MAX_CACHED_IMAGES) {
+    const oldestKey = imageCache.keys().next().value;
+    if (oldestKey) imageCache.delete(oldestKey);
+  }
+  imageCache.set(key, entry);
+}
+
 export async function fetchRemoteImageBuffer(
   rawUrl: string,
   rawReferer?: string
@@ -21,25 +53,54 @@ export async function fetchRemoteImageBuffer(
     }
   }
 
-  const upstream = await fetch(target.toString(), {
-    headers: {
-      ...IMAGE_HEADERS,
-      Referer: refererHeader,
-    },
-    redirect: 'follow',
-    signal: AbortSignal.timeout(20000),
-  });
-
-  if (!upstream.ok) {
-    throw new Error(`Không tải được ảnh gốc (HTTP ${upstream.status}).`);
+  const cacheKey = `${target.toString()}|${refererHeader}`;
+  const cached = readFromImageCache(cacheKey);
+  if (cached) {
+    return { buffer: cached.buffer, contentType: cached.contentType };
   }
 
-  const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-  const arrayBuf = await upstream.arrayBuffer();
-  return {
-    buffer: Buffer.from(arrayBuf),
-    contentType,
-  };
+  const existingInflight = inflightFetches.get(cacheKey);
+  if (existingInflight) {
+    return existingInflight;
+  }
+
+  const fetchPromise = (async () => {
+    const upstream = await fetch(target.toString(), {
+      headers: {
+        ...IMAGE_HEADERS,
+        Referer: refererHeader,
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (!upstream.ok) {
+      throw new Error(`Không tải được ảnh gốc (HTTP ${upstream.status}).`);
+    }
+
+    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    const arrayBuf = await upstream.arrayBuffer();
+    const result = {
+      buffer: Buffer.from(arrayBuf),
+      contentType,
+    };
+
+    // Cache images <= 6 MB in RAM so Browser Proxy & Gemini Vision share the same download
+    if (result.buffer.byteLength <= 6 * 1024 * 1024) {
+      writeToImageCache(cacheKey, {
+        ...result,
+        cachedAt: Date.now(),
+      });
+    }
+    return result;
+  })();
+
+  inflightFetches.set(cacheKey, fetchPromise);
+  try {
+    return await fetchPromise;
+  } finally {
+    inflightFetches.delete(cacheKey);
+  }
 }
 
 export async function handleImageProxy(req: Request, res: Response): Promise<void> {

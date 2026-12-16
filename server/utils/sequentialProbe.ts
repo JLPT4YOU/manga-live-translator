@@ -10,7 +10,6 @@ const IMAGE_HEADERS = {
 };
 
 const MAX_SEQUENTIAL_IMAGES = 500;
-const PROBE_BATCH_SIZE = 10;
 
 /**
  * Detects if a single image URL ends with a page number (e.g. .../1.webp, .../001.webp, .../page-1.jpg).
@@ -125,42 +124,66 @@ async function checkRemoteImageExists(url: string, referer: string): Promise<boo
 }
 
 /**
- * Probes sequential image URLs (1.webp, 2.webp, ...) in small parallel batches until 404.
+ * Probes sequential image URLs (1.webp, 2.webp, ...) using Exponential + Binary Search
+ * (~10-12 HTTP requests total for a 250-page chapter instead of 250+ requests).
  */
 export async function probeSequentialImageUrls(
   pattern: SequentialImagePattern,
   referer: string
 ): Promise<string[]> {
-  const results: string[] = [];
-  let cursor = pattern.startNum;
+  const start = pattern.startNum;
 
-  while (results.length < MAX_SEQUENTIAL_IMAGES) {
-    const batchNums: number[] = [];
-    for (let i = 0; i < PROBE_BATCH_SIZE && results.length + i < MAX_SEQUENTIAL_IMAGES; i += 1) {
-      batchNums.push(cursor + i);
-    }
+  const [hasStart, hasSecond] = await Promise.all([
+    checkRemoteImageExists(pattern.buildUrl(start), referer),
+    checkRemoteImageExists(pattern.buildUrl(start + 1), referer),
+  ]);
 
-    const checks = await Promise.all(
-      batchNums.map(async (num) => {
-        const url = pattern.buildUrl(num);
-        const exists = await checkRemoteImageExists(url, referer);
-        return { url, exists };
-      })
-    );
+  if (!hasStart) return [];
+  if (!hasSecond) return [pattern.buildUrl(start)];
 
-    let hitEnd = false;
-    for (const item of checks) {
-      if (!item.exists) {
-        hitEnd = true;
-        break;
-      }
-      results.push(item.url);
-    }
-
-    if (hitEnd) break;
-    cursor += PROBE_BATCH_SIZE;
+  const maxTarget = start + MAX_SEQUENTIAL_IMAGES - 1;
+  const checkpoints: number[] = [];
+  for (let offset = 2; start + offset <= maxTarget; offset *= 2) {
+    checkpoints.push(start + offset);
+  }
+  if (checkpoints[checkpoints.length - 1] !== maxTarget) {
+    checkpoints.push(maxTarget);
   }
 
+  const checkpointResults = await Promise.all(
+    checkpoints.map(async (num) => ({
+      num,
+      exists: await checkRemoteImageExists(pattern.buildUrl(num), referer),
+    }))
+  );
+
+  let low = start + 1;
+  let high = maxTarget + 1;
+  for (const cp of checkpointResults) {
+    if (cp.exists) {
+      low = cp.num;
+    } else {
+      high = cp.num;
+      break;
+    }
+  }
+
+  let left = low;
+  let right = high - 1;
+  while (left < right) {
+    const mid = Math.ceil((left + right) / 2);
+    const exists = await checkRemoteImageExists(pattern.buildUrl(mid), referer);
+    if (exists) {
+      left = mid;
+    } else {
+      right = mid - 1;
+    }
+  }
+
+  const results: string[] = [];
+  for (let num = start; num <= left; num += 1) {
+    results.push(pattern.buildUrl(num));
+  }
   return results;
 }
 

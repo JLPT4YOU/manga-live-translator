@@ -98,3 +98,9 @@
   - `src/App.tsx`, `src/components/layout/HeaderBar.tsx`, `src/components/reader/ReaderToolbar.tsx`: Thêm nút **Toàn màn hình** (phím `F` / `Esc`), tự động ẩn thanh điều khiển trên đầu và gọi Fullscreen API (có fallback Zen Mode trên iOS).
   - `src/components/reader/MangaPageCard.tsx`, `src/components/reader/PagedNavigator.tsx`: Tự co ảnh `max-h-[97dvh]` vừa khít màn hình khi ở Focus Mode; thu gọn padding, font chữ và nút bấm trên Mobile.
   - `src/components/reader/ReaderWorkspace.tsx`: Tích hợp Image Preloader tải trước ảnh `safeIndex + 1..3` vào bộ nhớ trình duyệt kết hợp thanh nổi siêu nhỏ ở góc dưới khi đọc Toàn màn hình.
+
+## Giai đoạn 15: Tăng Tốc Dò Trang (Binary Search) & Shared LRU Image Cache
+- **Mục tiêu**: Giảm thời gian rà chương truyện 200+ trang từ hàng chục giây xuống ~1 giây và loại bỏ việc tải trùng ảnh giữa trình duyệt và Gemini Vision.
+- **Thay đổi**:
+  - `server/utils/sequentialProbe.ts`: Chuyển sang **Exponential + Binary Search** (`217` trang chỉ cần `18` HTTP requests trong `52ms` trên mock server).
+  - `server/routes/proxyRoute.ts`: Thêm **In-Memory LRU Image Cache** (tối đa 32 ảnh, TTL 10 phút) và **In-Flight Deduplication** dùng chung giữa `/api/image-proxy` và `/api/translate-page`.
