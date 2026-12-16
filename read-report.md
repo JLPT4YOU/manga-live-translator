@@ -85,3 +85,9 @@
   - Supabase Migration (`create_mangaflow_translation_tables`): Tạo 2 bảng `public.mangaflow_chapters` và `public.mangaflow_page_translations` trên project `cmpqiisqkmwrstpittlv`.
   - `server/utils/supabaseStore.ts`, `server/routes/cacheRoute.ts`, `server/index.ts`, `src/utils/chapterCacheDb.ts`: Lưu & đọc Cache trực tiếp qua Supabase PostgREST (fallback IndexedDB).
   - `render.yaml`: Khai báo Render Web Service (`npm install && npm run build`, `npm run preview`).
+
+## Giai đoạn 13: Xoay Vòng Nhiều Gemini API Key Dự Phòng (Multi-Key Fallback)
+- **Mục tiêu**: Tự động chuyển sang danh sách API Key dự phòng (`GEMINI_API_KEYS`) khi key chính gặp `429`/`403`/`503` trước khi fallback sang model khác.
+- **Thay đổi**:
+  - `server/routes/translateRoute.ts`, `server/utils/geminiVision.ts`, `server/index.ts`: Hỗ trợ mảng `GEMINI_API_KEYS` phân tách bởi dấu phẩy; thử tuần tự từng key cho cùng model trước khi chuyển model dự phòng.
+  - `.env` (chỉ lưu local, bị `.gitignore` bỏ qua): Bổ sung 3 API Key vào `GEMINI_API_KEYS`.

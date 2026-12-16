@@ -44,7 +44,7 @@ async function bootstrap() {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
-      hasServerApiKey: Boolean(process.env.GEMINI_API_KEY),
+      hasServerApiKey: Boolean(process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEYS),
       hasSupabase: isSupabaseEnabled(),
     });
   });

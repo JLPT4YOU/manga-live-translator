@@ -13,12 +13,22 @@ interface TranslateRequestBody {
   contextHint?: string;
 }
 
+function collectApiKeys(userKey?: string): string[] {
+  const envKeys = (process.env.GEMINI_API_KEYS || '')
+    .split(/[\n,]+/)
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const singleEnvKey = (process.env.GEMINI_API_KEY || '').trim();
+  const candidates = [userKey?.trim() || '', singleEnvKey, ...envKeys].filter(Boolean);
+  return Array.from(new Set(candidates));
+}
+
 export async function handleTranslatePage(req: Request, res: Response): Promise<void> {
   try {
     const body = (req.body || {}) as TranslateRequestBody;
-    const resolvedKey = (body.apiKey || process.env.GEMINI_API_KEY || '').trim();
+    const resolvedKeys = collectApiKeys(body.apiKey);
 
-    if (!resolvedKey) {
+    if (resolvedKeys.length === 0) {
       res.status(401).json({
         error:
           'Chưa có Gemini API Key. Vui lòng bấm nút "Cấu hình AI" ở góc phải trên để nhập Gemini API Key (hoặc dùng chế độ Truyện Mẫu Demo).',
@@ -57,8 +67,8 @@ export async function handleTranslatePage(req: Request, res: Response): Promise<
     const result = await translateMangaPageWithGemini({
       imageBase64,
       mimeType,
-      apiKey: resolvedKey,
-      model: body.model || 'gemini-3.8-flash',
+      apiKeys: resolvedKeys,
+      model: body.model || 'gemini-3.5-flash-lite',
       sourceLanguage: body.sourceLanguage || 'auto',
       includeSfx: Boolean(body.includeSfx),
       contextHint: body.contextHint,
