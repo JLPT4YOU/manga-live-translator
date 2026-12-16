@@ -90,37 +90,61 @@ export function detectNumberedHtmlPattern(rawUrl: string): SequentialImagePatter
   }
 }
 
-async function checkRemoteImageExists(url: string, referer: string): Promise<boolean> {
-  try {
-    const headRes = await fetch(url, {
-      method: 'HEAD',
-      headers: { ...IMAGE_HEADERS, Referer: referer },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(6000),
-    });
-
-    if (headRes.ok) {
-      const ct = headRes.headers.get('content-type') || '';
-      return ct.startsWith('image/') || ct === '';
-    }
-
-    // Some CDNs block HEAD (405/403); fallback to lightweight byte-range GET
-    if (headRes.status === 405 || headRes.status === 403) {
-      const getRes = await fetch(url, {
-        method: 'GET',
-        headers: { ...IMAGE_HEADERS, Referer: referer, Range: 'bytes=0-64' },
+async function checkSingleUrlExists(url: string, referer: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const headRes = await fetch(url, {
+        method: 'HEAD',
+        headers: { ...IMAGE_HEADERS, Referer: referer },
         redirect: 'follow',
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(7000),
       });
-      const ct = getRes.headers.get('content-type') || '';
-      await getRes.body?.cancel();
-      return (getRes.ok || getRes.status === 206) && ct.startsWith('image/');
-    }
 
-    return false;
-  } catch {
-    return false;
+      if (headRes.ok) {
+        const ct = headRes.headers.get('content-type') || '';
+        return ct.startsWith('image/') || ct === '';
+      }
+
+      if (headRes.status === 405 || headRes.status === 403) {
+        const getRes = await fetch(url, {
+          method: 'GET',
+          headers: { ...IMAGE_HEADERS, Referer: referer, Range: 'bytes=0-64' },
+          redirect: 'follow',
+          signal: AbortSignal.timeout(7000),
+        });
+        const ct = getRes.headers.get('content-type') || '';
+        await getRes.body?.cancel();
+        return (getRes.ok || getRes.status === 206) && ct.startsWith('image/');
+      }
+
+      if (headRes.status === 404) return false;
+    } catch {
+      // Retry once on transient network timeout/reset
+    }
   }
+  return false;
+}
+
+const FALLBACK_EXTENSIONS = ['.webp', '.jpg', '.png', '.jpeg'];
+
+async function resolveExistingImageUrl(url: string, referer: string): Promise<string | null> {
+  if (await checkSingleUrlExists(url, referer)) return url;
+
+  // Fallback if a gallery mixes extensions (e.g., .webp and .jpg)
+  const extMatch = url.match(/^(.*?)(\.(?:webp|jpe?g|png|avif))(\?.*)?$/i);
+  if (!extMatch) return null;
+  const [, base, currentExt, query = ''] = extMatch;
+
+  for (const altExt of FALLBACK_EXTENSIONS) {
+    if (altExt.toLowerCase() === currentExt.toLowerCase()) continue;
+    const altUrl = `${base}${altExt}${query}`;
+    if (await checkSingleUrlExists(altUrl, referer)) return altUrl;
+  }
+  return null;
+}
+
+async function checkRemoteImageExists(url: string, referer: string): Promise<boolean> {
+  return (await resolveExistingImageUrl(url, referer)) !== null;
 }
 
 /**

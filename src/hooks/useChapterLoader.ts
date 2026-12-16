@@ -31,12 +31,10 @@ export function useChapterLoader(
     setExtractError(null);
 
     try {
-      if (!forceRefresh) {
-        const cached = await getCachedChapter(trimmed);
-        if (cached && cached.pages.length > 0) {
-          onPagesLoaded(cached.pages, cached.meta, true);
-          return;
-        }
+      const existingCached = await getCachedChapter(trimmed);
+      if (!forceRefresh && existingCached && existingCached.pages.length > 0) {
+        onPagesLoaded(existingCached.pages, existingCached.meta, true);
+        return;
       }
 
       const res = await fetch('/api/extract', {
@@ -50,18 +48,28 @@ export function useChapterLoader(
         throw new Error(data.error || `Không thể trích xuất trang truyện (HTTP ${res.status})`);
       }
 
+      const cachedByUrl = new Map(
+        (existingCached?.pages || []).map((p) => [p.originalUrl, p])
+      );
+
       const smartTitle = formatSmartChapterTitle(data.title, data.sourceUrl);
-      const items: MangaPageItem[] = data.pages.map((pageUrl, idx) => ({
-        id: `page-${idx}-${Date.now()}`,
-        index: idx,
-        originalUrl: pageUrl,
-        displayUrl: `/api/image-proxy?url=${encodeURIComponent(pageUrl)}&referer=${encodeURIComponent(
-          data.referer || ''
-        )}`,
-        referer: data.referer || '',
-        status: 'idle',
-        bubbles: [],
-      }));
+      const items: MangaPageItem[] = data.pages.map((pageUrl, idx) => {
+        const prev = cachedByUrl.get(pageUrl);
+        if (prev && prev.status === 'done') {
+          return { ...prev, index: idx };
+        }
+        return {
+          id: `page-${idx}-${Date.now()}`,
+          index: idx,
+          originalUrl: pageUrl,
+          displayUrl: `/api/image-proxy?url=${encodeURIComponent(pageUrl)}&referer=${encodeURIComponent(
+            data.referer || ''
+          )}`,
+          referer: data.referer || '',
+          status: 'idle',
+          bubbles: [],
+        };
+      });
 
       onPagesLoaded(
         items,

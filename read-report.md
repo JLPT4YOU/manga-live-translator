@@ -104,3 +104,9 @@
 - **Thay đổi**:
   - `server/utils/sequentialProbe.ts`: Chuyển sang **Exponential + Binary Search** (`217` trang chỉ cần `18` HTTP requests trong `52ms` trên mock server).
   - `server/routes/proxyRoute.ts`: Thêm **In-Memory LRU Image Cache** (tối đa 32 ảnh, TTL 10 phút) và **In-Flight Deduplication** dùng chung giữa `/api/image-proxy` và `/api/translate-page`.
+
+## Giai đoạn 16: Chống Rớt Trang Khi Dò Tuần Tự & Nút Quét Lại Trang (Giữ Bản Dịch Cũ)
+- **Mục tiêu**: Khắc phục tình trạng rớt mạng tạm thời hoặc trộn đuôi ảnh khi dò chương 200+ trang, đồng thời cho phép quét lại số trang mà vẫn giữ nguyên các trang đã dịch trên Supabase.
+- **Thay đổi**:
+  - `server/utils/sequentialProbe.ts`: Thêm retry khi gặp lỗi mạng/timeout và fallback thử đuôi ảnh (`.webp`/`.jpg`/`.png`/`.jpeg`).
+  - `src/hooks/useChapterLoader.ts`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/App.tsx`: Thêm nút **Quét lại trang** (`forceRefresh = true`), tự động ghép lại toàn bộ bản dịch đã lưu trong Supabase theo URL ảnh.

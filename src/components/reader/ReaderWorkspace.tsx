@@ -38,6 +38,8 @@ interface ReaderWorkspaceProps {
   isFocusMode: boolean;
   onEnterFocusMode: () => void;
   onExitFocusMode: () => void;
+  onRefreshChapterPages?: () => void;
+  isExtracting?: boolean;
 }
 
 export function ReaderWorkspace({
@@ -65,6 +67,8 @@ export function ReaderWorkspace({
   isFocusMode,
   onEnterFocusMode,
   onExitFocusMode,
+  onRefreshChapterPages,
+  isExtracting = false,
 }: ReaderWorkspaceProps) {
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [exportProgress, setExportProgress] = useState<string | null>(null);
@@ -176,6 +180,8 @@ export function ReaderWorkspace({
           extractError={extractError}
           restoredFromCache={restoredFromCache}
           onEnterFocusMode={onEnterFocusMode}
+          onRefreshChapterPages={onRefreshChapterPages}
+          isExtracting={isExtracting}
         />
       )}
 

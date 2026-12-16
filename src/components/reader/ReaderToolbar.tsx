@@ -5,6 +5,7 @@ import {
   Download,
   Loader2,
   Maximize2,
+  RefreshCw,
   ScrollText,
   Sparkles,
   Type,
@@ -36,6 +37,8 @@ interface ReaderToolbarProps {
   extractError: string | null;
   restoredFromCache: boolean;
   onEnterFocusMode: () => void;
+  onRefreshChapterPages?: () => void;
+  isExtracting?: boolean;
 }
 
 export function ReaderToolbar({
@@ -58,6 +61,8 @@ export function ReaderToolbar({
   extractError,
   restoredFromCache,
   onEnterFocusMode,
+  onRefreshChapterPages,
+  isExtracting = false,
 }: ReaderToolbarProps) {
   return (
     <div className="mb-3 rounded-2xl border border-white/10 bg-[#12141E]/90 p-2.5 shadow-xl backdrop-blur-md sm:mb-5 sm:p-4">
@@ -138,6 +143,19 @@ export function ReaderToolbar({
             >
               <CheckCheck className="h-3.5 w-3.5" />
               <span>Dịch hết</span>
+            </button>
+          )}
+
+          {onRefreshChapterPages && !meta.isDemo && (
+            <button
+              type="button"
+              disabled={isExtracting}
+              onClick={onRefreshChapterPages}
+              title="Quét lại danh sách trang từ web gốc (vẫn giữ nguyên các trang đã dịch)"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-amber-400/40 hover:text-white disabled:opacity-50 sm:px-3 sm:py-2 sm:text-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isExtracting ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Quét lại trang</span>
             </button>
           )}
 

@@ -224,6 +224,8 @@ export function App() {
           isFocusMode={isFocusMode}
           onEnterFocusMode={enterFocusMode}
           onExitFocusMode={exitFocusMode}
+          onRefreshChapterPages={() => void loadFromUrl(chapterMeta.sourceUrl, settings.webpOnly, true)}
+          isExtracting={isExtracting}
         />
       )}
 
