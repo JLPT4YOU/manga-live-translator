@@ -10,8 +10,9 @@ export interface ComputedBubbleLayout {
 }
 
 /**
- * Computes responsive overlay coordinates and auto-fitted Vietnamese font size.
- * Gently widens ultra-narrow vertical Japanese text columns so horizontal Vietnamese words wrap cleanly.
+ * Computes responsive overlay coordinates and initial Vietnamese font size.
+ * Gently widens narrow vertical Japanese text columns so horizontal Vietnamese words wrap cleanly
+ * without shrinking font size unnecessarily.
  */
 export function computeBubbleLayout(
   bubble: SpeechBubble,
@@ -20,16 +21,15 @@ export function computeBubbleLayout(
 ): ComputedBubbleLayout {
   const [ymin, xmin, ymax, xmax] = bubble.box_2d;
 
-  // Small 3‰ breathing margin to cover stray ink serifs of original characters
-  let top = Math.max(0, (ymin - 3) / 10);
-  let left = Math.max(0, (xmin - 3) / 10);
-  let height = Math.min(100 - top, (ymax - ymin + 6) / 10);
-  let width = Math.min(100 - left, (xmax - xmin + 6) / 10);
+  let top = Math.max(0, (ymin - 4) / 10);
+  let left = Math.max(0, (xmin - 4) / 10);
+  let height = Math.min(100 - top, (ymax - ymin + 8) / 10);
+  let width = Math.min(100 - left, (xmax - xmin + 8) / 10);
 
-  // If original text was a narrow vertical Japanese column, widen slightly inside the oval bubble
+  // Widen narrow vertical columns inside speech bubbles so horizontal Vietnamese wraps cleanly
   const rawAspect = height / Math.max(width, 0.5);
-  if (bubble.regionType === 'bubble' && rawAspect > 1.55 && width < 9.5) {
-    const extraWidth = Math.min(2.6, (height - width) * 0.16);
+  if (bubble.regionType === 'bubble' && rawAspect > 1.25 && width < 16) {
+    const extraWidth = Math.min(4.5, Math.max(1.8, (height - width) * 0.24));
     left = Math.max(0, left - extraWidth / 2);
     width = Math.min(100 - left, width + extraWidth);
   }
@@ -37,15 +37,15 @@ export function computeBubbleLayout(
   top += bubble.offsetY || 0;
   left += bubble.offsetX || 0;
 
-  const safeW = Math.max(36, (width / 100) * (renderedWidthPx || 720));
-  const safeH = Math.max(24, (height / 100) * (renderedHeightPx || 1020));
+  const safeW = Math.max(42, (width / 100) * (renderedWidthPx || 720));
+  const safeH = Math.max(26, (height / 100) * (renderedHeightPx || 1020));
 
   const charCount = Math.max(4, bubble.translatedText.length);
-  const usableArea = safeW * safeH * 0.58;
+  const usableArea = safeW * safeH * 0.74;
   const estimatedSize = Math.sqrt(usableArea / charCount);
 
-  const maxAllowedByBox = Math.min(22, safeH * 0.44, safeW * 0.28);
-  const baseFontPx = Math.max(9.5, Math.min(maxAllowedByBox, estimatedSize));
+  const maxAllowedByBox = Math.min(24, safeH * 0.5, safeW * 0.34);
+  const baseFontPx = Math.max(10.5, Math.min(maxAllowedByBox, estimatedSize));
   const fontSizePx = Number((baseFontPx * (bubble.fontScale || 1)).toFixed(1));
 
   const borderRadius =
