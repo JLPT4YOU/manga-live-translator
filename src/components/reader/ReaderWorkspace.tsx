@@ -12,6 +12,7 @@ import { exportChapterAsOfflineHtml } from '../../utils/exportTranslatedManga.ts
 import { MangaPageCard } from './MangaPageCard.tsx';
 import { PagedNavigator } from './PagedNavigator.tsx';
 import { ReaderToolbar } from './ReaderToolbar.tsx';
+import { ResumePromptDialog } from './ResumePromptDialog.tsx';
 
 interface ReaderWorkspaceProps {
   meta: ChapterMeta;
@@ -72,31 +73,63 @@ export function ReaderWorkspace({
   isExtracting = false,
   onReadingProgressChange,
 }: ReaderWorkspaceProps) {
-  const [currentPageIndex, setCurrentPageIndex] = useState(meta.lastPageIndex || 0);
+  const [currentPageIndex, setCurrentPageIndex] = useState(0);
+  const [pendingResumeIdx, setPendingResumeIdx] = useState<number | null>(null);
   const [exportProgress, setExportProgress] = useState<string | null>(null);
   const preloadedUrlsRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const promptedUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const resumeIdx = Math.max(0, Math.min(meta.lastPageIndex || 0, Math.max(0, pages.length - 1)));
-    setCurrentPageIndex(resumeIdx);
+    const savedIdx = Math.max(0, Math.min(meta.lastPageIndex || 0, Math.max(0, pages.length - 1)));
     preloadedUrlsRef.current.clear();
-    // Only reset when switching chapters or reloading page list
+
+    if (savedIdx > 0 && promptedUrlRef.current !== meta.sourceUrl) {
+      promptedUrlRef.current = meta.sourceUrl;
+      setPendingResumeIdx(savedIdx);
+      setCurrentPageIndex(0);
+    } else if (promptedUrlRef.current !== meta.sourceUrl) {
+      promptedUrlRef.current = meta.sourceUrl;
+      setPendingResumeIdx(null);
+      setCurrentPageIndex(0);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meta.sourceUrl, pages.length]);
+
+  const jumpToScrollPage = useCallback((idx: number) => {
+    setTimeout(() => {
+      document.getElementById(`manga-page-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  }, []);
+
+  const handleConfirmResume = () => {
+    const target = pendingResumeIdx ?? 0;
+    setPendingResumeIdx(null);
+    setCurrentPageIndex(target);
+    if (readingLayout === 'scroll') {
+      jumpToScrollPage(target);
+    }
+  };
+
+  const handleStartOver = () => {
+    setPendingResumeIdx(null);
+    setCurrentPageIndex(0);
+    onReadingProgressChange?.(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const safeIndex = Math.min(currentPageIndex, Math.max(0, pages.length - 1));
   const canGoPrev = safeIndex > 0;
   const canGoNext = safeIndex < pages.length - 1;
 
   useEffect(() => {
-    if (readingLayout === 'paged' && pages.length > 0 && onReadingProgressChange) {
+    if (pendingResumeIdx === null && readingLayout === 'paged' && pages.length > 0 && onReadingProgressChange) {
       onReadingProgressChange(safeIndex);
     }
-  }, [readingLayout, safeIndex, pages.length, onReadingProgressChange]);
+  }, [pendingResumeIdx, readingLayout, safeIndex, pages.length, onReadingProgressChange]);
 
-  // Smart translation prefetch (+3 pages) + instant browser image preloading for zero-lag Next click
+  // Smart translation prefetch (+5 pages) + instant browser image preloading for zero-lag Next click
   useEffect(() => {
-    if (pages.length === 0) return;
+    if (pages.length === 0 || pendingResumeIdx !== null) return;
 
     if (readingLayout === 'paged') {
       onSmartFocusPage(safeIndex);
@@ -115,7 +148,7 @@ export function ReaderWorkspace({
       const oldestKey = preloadedUrlsRef.current.keys().next().value;
       if (oldestKey) preloadedUrlsRef.current.delete(oldestKey);
     }
-  }, [readingLayout, safeIndex, pages, onSmartFocusPage]);
+  }, [pendingResumeIdx, readingLayout, safeIndex, pages, onSmartFocusPage]);
 
   const goToPage = useCallback(
     (nextIndex: number) => {
@@ -245,10 +278,22 @@ export function ReaderWorkspace({
               onRetryPage={onRetryPage}
               onApplyColors={onApplyColors}
               onSelectBubble={onSelectBubble}
+              onInViewportCenter={
+                pendingResumeIdx === null ? (idx) => onReadingProgressChange?.(idx) : undefined
+              }
             />
           ))}
         </div>
       )}
+
+      <ResumePromptDialog
+        isOpen={pendingResumeIdx !== null}
+        chapterTitle={meta.title}
+        resumePageNumber={(pendingResumeIdx ?? 0) + 1}
+        totalPages={pages.length}
+        onResume={handleConfirmResume}
+        onStartOver={handleStartOver}
+      />
 
       {isFocusMode && (
         <div className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0B10]/85 px-2.5 py-1.5 shadow-2xl backdrop-blur-xl">

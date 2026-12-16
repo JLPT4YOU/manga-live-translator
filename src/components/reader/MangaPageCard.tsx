@@ -33,6 +33,7 @@ interface MangaPageCardProps {
   canGoNext?: boolean;
   onPrevPage?: () => void;
   onNextPage?: () => void;
+  onInViewportCenter?: (pageIndex: number) => void;
 }
 
 export function MangaPageCard({
@@ -51,6 +52,7 @@ export function MangaPageCard({
   canGoNext = false,
   onPrevPage,
   onNextPage,
+  onInViewportCenter,
 }: MangaPageCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const translatedBoxRef = useRef<HTMLDivElement | null>(null);
@@ -77,6 +79,25 @@ export function MangaPageCard({
     observer.observe(el);
     return () => observer.disconnect();
   }, [page.index, isPagedMode, onVisible]);
+
+  // Track which page is centered in viewport during scroll mode to save reading progress
+  useEffect(() => {
+    if (isPagedMode || !onInViewportCenter) return;
+    const el = cardRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          onInViewportCenter(page.index);
+        }
+      },
+      { rootMargin: '-35% 0px -35% 0px', threshold: 0.01 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [page.index, isPagedMode, onInViewportCenter]);
 
   // Measure rendered container dimensions for responsive Vietnamese font sizing
   useEffect(() => {
@@ -186,7 +207,11 @@ export function MangaPageCard({
   );
 
   return (
-    <article ref={cardRef} className={`mx-auto w-full ${fitViewport ? 'flex flex-col items-center' : ''}`}>
+    <article
+      id={`manga-page-${page.index}`}
+      ref={cardRef}
+      className={`mx-auto w-full scroll-mt-16 ${fitViewport ? 'flex flex-col items-center' : ''}`}
+    >
       {!fitViewport && (
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 px-1 sm:mb-2 sm:gap-2">
           <span className="text-[11px] font-semibold text-slate-400 sm:text-xs">
