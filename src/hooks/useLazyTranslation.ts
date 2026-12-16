@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MangaPageItem, SpeechBubble, TranslatorSettings } from '../types/manga.types.ts';
+
+const MAX_CONCURRENT_TRANSLATIONS = 3;
+const SMART_LOOKAHEAD_PAGES = 3;
+const PREFETCH_DEBOUNCE_MS = 180;
+
+export function useLazyTranslation(settings: TranslatorSettings, hasActiveApiKey: boolean) {
+  const [pages, setPages] = useState<MangaPageItem[]>([]);
+  const activeCountRef = useRef(0);
+  const queueRef = useRef<number[]>([]);
+  const pagesRef = useRef<MangaPageItem[]>([]);
+  const settingsRef = useRef(settings);
+  const hasKeyRef = useRef(hasActiveApiKey);
+  const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    pagesRef.current = pages;
+  }, [pages]);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+    hasKeyRef.current = hasActiveApiKey;
+  }, [settings, hasActiveApiKey]);
+
+  const clearPrefetchTimer = () => {
+    if (prefetchTimerRef.current) {
+      clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearPrefetchTimer(), []);
+
+  const resetChapterPages = useCallback((newPages: MangaPageItem[]) => {
+    clearPrefetchTimer();
+    queueRef.current = [];
+    activeCountRef.current = 0;
+    pagesRef.current = newPages;
+    setPages(newPages);
+  }, []);
+
+  const processNextInQueue = useCallback(() => {
+    while (
+      activeCountRef.current < MAX_CONCURRENT_TRANSLATIONS &&
+      queueRef.current.length > 0
+    ) {
+      const nextIndex = queueRef.current.shift();
+      if (nextIndex === undefined) break;
+
+      const targetPage = pagesRef.current[nextIndex];
+      if (!targetPage || targetPage.status === 'translating' || targetPage.status === 'done') {
+        continue;
+      }
+
+      activeCountRef.current += 1;
+      setPages((prev) =>
+        prev.map((p, i) =>
+          i === nextIndex ? { ...p, status: 'translating', errorMessage: undefined } : p
+        )
+      );
+
+      runSinglePageTranslation(targetPage, settingsRef.current, hasKeyRef.current)
+        .then(({ bubbles, usedModel, tokensUsed }) => {
+          setPages((prev) =>
+            prev.map((p, i) =>
+              i === nextIndex ? { ...p, status: 'done', bubbles, usedModel, tokensUsed } : p
+            )
+          );
+        })
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : 'Lỗi khi dịch trang này.';
+          setPages((prev) =>
+            prev.map((p, i) =>
+              i === nextIndex ? { ...p, status: 'error', errorMessage: msg } : p
+            )
+          );
+        })
+        .finally(() => {
+          activeCountRef.current = Math.max(0, activeCountRef.current - 1);
+          processNextInQueue();
+        });
+    }
+  }, []);
+
+  const enqueuePage = useCallback(
+    (pageIndex: number, forceRetry = false, priority = false) => {
+      const current = pagesRef.current[pageIndex];
+      if (!current) return;
+
+      if (!forceRetry && (current.status === 'done' || current.status === 'translating')) {
+        return;
+      }
+
+      if (!forceRetry && current.status === 'queued') {
+        if (priority) {
+          queueRef.current = [
+            pageIndex,
+            ...queueRef.current.filter((idx) => idx !== pageIndex),
+          ];
+        }
+        return;
+      }
+
+      const updatedPages = pagesRef.current.map((p, i) =>
+        i === pageIndex
+          ? { ...p, status: 'queued' as const, errorMessage: undefined, ...(forceRetry ? { bubbles: [] } : {}) }
+          : p
+      );
+      pagesRef.current = updatedPages;
+      setPages(updatedPages);
+
+      const withoutCurrent = queueRef.current.filter((idx) => idx !== pageIndex);
+      queueRef.current = priority ? [pageIndex, ...withoutCurrent] : [...withoutCurrent, pageIndex];
+      processNextInQueue();
+    },
+    [processNextInQueue]
+  );
+
+  /**
+   * Smart sliding-window prefetch:
+   * 1. Prioritizes the active page immediately.
+   * 2. Drops queued (not-yet-started) pages outside [currentIndex .. currentIndex + 2] to save tokens when skipping.
+   * 3. Debounces prefetching the next 2 pages so rapid page flips don't waste API calls.
+   */
+  const focusPageWithSmartPrefetch = useCallback(
+    (currentIndex: number) => {
+      clearPrefetchTimer();
+      const maxWindowIdx = Math.min(pagesRef.current.length - 1, currentIndex + SMART_LOOKAHEAD_PAGES);
+
+      const prunedQueue: number[] = [];
+      const droppedSet = new Set<number>();
+      for (const idx of queueRef.current) {
+        if (idx >= currentIndex && idx <= maxWindowIdx) {
+          prunedQueue.push(idx);
+        } else {
+          droppedSet.add(idx);
+        }
+      }
+      queueRef.current = prunedQueue;
+
+      if (droppedSet.size > 0) {
+        const cleaned = pagesRef.current.map((p, i) =>
+          droppedSet.has(i) && p.status === 'queued' ? { ...p, status: 'idle' as const } : p
+        );
+        pagesRef.current = cleaned;
+        setPages(cleaned);
+      }
+
+      enqueuePage(currentIndex, false, true);
+
+      prefetchTimerRef.current = setTimeout(() => {
+        for (let offset = 1; offset <= SMART_LOOKAHEAD_PAGES; offset += 1) {
+          const nextIdx = currentIndex + offset;
+          const target = pagesRef.current[nextIdx];
+          if (target && target.status === 'idle') {
+            enqueuePage(nextIdx, false, false);
+          }
+        }
+      }, PREFETCH_DEBOUNCE_MS);
+    },
+    [enqueuePage]
+  );
+
+  const translateAllPages = useCallback(() => {
+    clearPrefetchTimer();
+    pagesRef.current.forEach((p, idx) => {
+      if (p.status === 'idle' || p.status === 'error') {
+        enqueuePage(idx, p.status === 'error', false);
+      }
+    });
+  }, [enqueuePage]);
+
+  const updateBubble = useCallback(
+    (pageIndex: number, bubbleId: string, patch: Partial<SpeechBubble>) => {
+      setPages((prev) =>
+        prev.map((page, idx) => {
+          if (idx !== pageIndex) return page;
+          return {
+            ...page,
+            bubbles: page.bubbles.map((b) => (b.id === bubbleId ? { ...b, ...patch } : b)),
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const applySampledColors = useCallback((pageIndex: number, enriched: SpeechBubble[]) => {
+    setPages((prev) =>
+      prev.map((page, idx) => (idx === pageIndex ? { ...page, bubbles: enriched } : page))
+    );
+  }, []);
+
+  return {
+    pages,
+    resetChapterPages,
+    enqueuePage,
+    focusPageWithSmartPrefetch,
+    translateAllPages,
+    updateBubble,
+    applySampledColors,
+  };
+}
+
+async function runSinglePageTranslation(
+  page: MangaPageItem,
+  currentSettings: TranslatorSettings,
+  hasActiveKey: boolean
+): Promise<{ bubbles: SpeechBubble[]; usedModel?: string; tokensUsed?: number }> {
+  if (page.isDemo && !hasActiveKey && page.demoFallbackBubbles) {
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    return { bubbles: page.demoFallbackBubbles };
+  }
+
+  const isDataUrl = page.originalUrl.startsWith('data:image/');
+  const response = await fetch('/api/translate-page', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      imageUrl: isDataUrl ? undefined : page.originalUrl,
+      imageDataUrl: isDataUrl ? page.originalUrl : undefined,
+      referer: page.referer,
+      apiKey: currentSettings.apiKey,
+      model: currentSettings.model,
+      sourceLanguage: currentSettings.sourceLanguage,
+      includeSfx: currentSettings.includeSfx,
+      contextHint: currentSettings.contextHint,
+    }),
+  });
+
+  const data = (await response.json()) as {
+    bubbles?: SpeechBubble[];
+    usedModel?: string;
+    tokensUsed?: number;
+    error?: string;
+  };
+  if (!response.ok || data.error) {
+    throw new Error(data.error || `Dịch thất bại (HTTP ${response.status})`);
+  }
+
+  return {
+    bubbles: data.bubbles || [],
+    usedModel: data.usedModel,
+    tokensUsed: data.tokensUsed,
+  };
+}
