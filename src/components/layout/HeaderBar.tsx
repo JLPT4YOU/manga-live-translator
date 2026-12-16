@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Eye, KeyRound, Languages, Link2, Loader2, Sparkles } from 'lucide-react';
+import { BookOpen, Eye, KeyRound, Languages, Link2, Loader2, Maximize2, Sparkles } from 'lucide-react';
 import type { ReaderViewMode } from '../../types/manga.types.ts';
 
 interface HeaderBarProps {
@@ -15,6 +15,7 @@ interface HeaderBarProps {
   hasActiveApiKey: boolean;
   onOpenSettings: () => void;
   onResetHome: () => void;
+  onEnterFocusMode: () => void;
 }
 
 export function HeaderBar({
@@ -30,10 +31,11 @@ export function HeaderBar({
   hasActiveApiKey,
   onOpenSettings,
   onResetHome,
+  onEnterFocusMode,
 }: HeaderBarProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0A0B10]/85 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
         <button
           type="button"
           onClick={onResetHome}
@@ -116,11 +118,21 @@ export function HeaderBar({
 
               <button
                 type="button"
+                onClick={onEnterFocusMode}
+                title="Đọc toàn màn hình, ẩn thanh công cụ (Phím F)"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 sm:px-3 sm:py-2"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Toàn màn hình</span>
+              </button>
+
+              <button
+                type="button"
                 onPointerDown={onPeekStart}
                 onPointerUp={onPeekEnd}
                 onPointerLeave={onPeekEnd}
                 title="Nhấn giữ chuột (hoặc giữ phím Alt) để xem chữ gốc bên dưới"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition select-none hover:border-white/25 hover:bg-white/10 active:scale-95"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition select-none hover:border-white/25 hover:bg-white/10 active:scale-95 sm:px-3 sm:py-2"
               >
                 <Eye className="h-3.5 w-3.5 text-amber-400" />
                 <span className="hidden lg:inline">Giữ xem gốc</span>

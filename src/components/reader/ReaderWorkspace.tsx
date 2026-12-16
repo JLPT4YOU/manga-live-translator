@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Eye, Loader2, Minimize2 } from 'lucide-react';
 import type {
   ChapterMeta,
   MangaFontStyle,
@@ -20,6 +21,8 @@ interface ReaderWorkspaceProps {
   readingLayout: ReadingLayoutMode;
   onReadingLayoutChange: (layout: ReadingLayoutMode) => void;
   isPeekingOriginal: boolean;
+  onPeekStart: () => void;
+  onPeekEnd: () => void;
   fontStyle: MangaFontStyle;
   onFontStyleChange: (style: MangaFontStyle) => void;
   extractError: string | null;
@@ -32,6 +35,9 @@ interface ReaderWorkspaceProps {
   onApplyColors: (idx: number, enriched: SpeechBubble[]) => void;
   onSelectBubble: (pageIdx: number, bubble: SpeechBubble) => void;
   restoredFromCache?: boolean;
+  isFocusMode: boolean;
+  onEnterFocusMode: () => void;
+  onExitFocusMode: () => void;
 }
 
 export function ReaderWorkspace({
@@ -42,6 +48,8 @@ export function ReaderWorkspace({
   readingLayout,
   onReadingLayoutChange,
   isPeekingOriginal,
+  onPeekStart,
+  onPeekEnd,
   fontStyle,
   onFontStyleChange,
   extractError,
@@ -54,29 +62,51 @@ export function ReaderWorkspace({
   onApplyColors,
   onSelectBubble,
   restoredFromCache = false,
+  isFocusMode,
+  onEnterFocusMode,
+  onExitFocusMode,
 }: ReaderWorkspaceProps) {
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [exportProgress, setExportProgress] = useState<string | null>(null);
+  const preloadedUrlsRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
   useEffect(() => {
     setCurrentPageIndex(0);
+    preloadedUrlsRef.current.clear();
   }, [meta.sourceUrl, pages.length]);
 
   const safeIndex = Math.min(currentPageIndex, Math.max(0, pages.length - 1));
   const canGoPrev = safeIndex > 0;
   const canGoNext = safeIndex < pages.length - 1;
 
+  // Smart translation prefetch (+3 pages) + instant browser image preloading for zero-lag Next click
   useEffect(() => {
-    if (readingLayout === 'paged' && pages.length > 0) {
+    if (pages.length === 0) return;
+
+    if (readingLayout === 'paged') {
       onSmartFocusPage(safeIndex);
     }
-  }, [readingLayout, safeIndex, pages.length, onSmartFocusPage]);
+
+    for (let offset = 1; offset <= 3; offset += 1) {
+      const nextPage = pages[safeIndex + offset];
+      if (!nextPage || preloadedUrlsRef.current.has(nextPage.displayUrl)) continue;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = nextPage.displayUrl;
+      preloadedUrlsRef.current.set(nextPage.displayUrl, img);
+    }
+
+    if (preloadedUrlsRef.current.size > 10) {
+      const oldestKey = preloadedUrlsRef.current.keys().next().value;
+      if (oldestKey) preloadedUrlsRef.current.delete(oldestKey);
+    }
+  }, [readingLayout, safeIndex, pages, onSmartFocusPage]);
 
   const goToPage = useCallback(
     (nextIndex: number) => {
       if (nextIndex < 0 || nextIndex >= pages.length) return;
       setCurrentPageIndex(nextIndex);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     },
     [pages.length]
   );
@@ -85,16 +115,8 @@ export function ReaderWorkspace({
     if (readingLayout !== 'paged') return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (document.querySelector('dialog[open]')) return;
+      const inInput = target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+      if (inInput || target?.isContentEditable || document.querySelector('dialog[open]')) return;
 
       if (e.key === 'ArrowLeft' && canGoPrev) {
         e.preventDefault();
@@ -126,37 +148,53 @@ export function ReaderWorkspace({
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-3 pt-5 pb-24 sm:px-6">
-      <ReaderToolbar
-        meta={meta}
-        totalPages={pages.length}
-        doneCount={doneCount}
-        totalTokens={totalTokens}
-        progressPercent={progressPercent}
-        readingLayout={readingLayout}
-        onReadingLayoutChange={onReadingLayoutChange}
-        viewMode={viewMode}
-        onViewModeChange={onViewModeChange}
-        fontStyle={fontStyle}
-        onFontStyleChange={onFontStyleChange}
-        onTranslateAll={onTranslateAll}
-        exportProgress={exportProgress}
-        onExportChapter={() => void handleExportChapter()}
-        hasActiveApiKey={hasActiveApiKey}
-        onOpenSettings={onOpenSettings}
-        extractError={extractError}
-        restoredFromCache={restoredFromCache}
-      />
+    <main
+      className={`mx-auto ${
+        isFocusMode
+          ? 'max-w-7xl px-1 py-1 sm:px-3 sm:py-1.5'
+          : 'max-w-6xl px-1.5 pt-2 pb-14 sm:px-6 sm:pt-5 sm:pb-24'
+      }`}
+    >
+      {!isFocusMode && (
+        <ReaderToolbar
+          meta={meta}
+          totalPages={pages.length}
+          doneCount={doneCount}
+          totalTokens={totalTokens}
+          progressPercent={progressPercent}
+          readingLayout={readingLayout}
+          onReadingLayoutChange={onReadingLayoutChange}
+          viewMode={viewMode}
+          onViewModeChange={onViewModeChange}
+          fontStyle={fontStyle}
+          onFontStyleChange={onFontStyleChange}
+          onTranslateAll={onTranslateAll}
+          exportProgress={exportProgress}
+          onExportChapter={() => void handleExportChapter()}
+          hasActiveApiKey={hasActiveApiKey}
+          onOpenSettings={onOpenSettings}
+          extractError={extractError}
+          restoredFromCache={restoredFromCache}
+          onEnterFocusMode={onEnterFocusMode}
+        />
+      )}
 
       {readingLayout === 'paged' && currentPage ? (
-        <div className={`mx-auto ${viewMode === 'split' ? 'max-w-6xl' : 'max-w-[780px]'}`}>
-          <PagedNavigator
-            pages={pages}
-            currentIndex={safeIndex}
-            canGoPrev={canGoPrev}
-            canGoNext={canGoNext}
-            onGoToPage={goToPage}
-          />
+        <div
+          className={`mx-auto ${
+            isFocusMode ? 'max-w-full' : viewMode === 'split' ? 'max-w-6xl' : 'max-w-[780px]'
+          }`}
+        >
+          {!isFocusMode && (
+            <PagedNavigator
+              pages={pages}
+              currentIndex={safeIndex}
+              canGoPrev={canGoPrev}
+              canGoNext={canGoNext}
+              onGoToPage={goToPage}
+            />
+          )}
+
           <MangaPageCard
             key={currentPage.id}
             page={currentPage}
@@ -169,6 +207,7 @@ export function ReaderWorkspace({
             onApplyColors={onApplyColors}
             onSelectBubble={onSelectBubble}
             isPagedMode
+            isFocusMode={isFocusMode}
             canGoPrev={canGoPrev}
             canGoNext={canGoNext}
             onPrevPage={() => goToPage(safeIndex - 1)}
@@ -176,7 +215,7 @@ export function ReaderWorkspace({
           />
         </div>
       ) : (
-        <div className={`mx-auto space-y-8 ${viewMode === 'split' ? 'max-w-6xl' : 'max-w-[780px]'}`}>
+        <div className={`mx-auto space-y-5 sm:space-y-8 ${viewMode === 'split' ? 'max-w-6xl' : 'max-w-[780px]'}`}>
           {pages.map((page) => (
             <MangaPageCard
               key={page.id}
@@ -191,6 +230,62 @@ export function ReaderWorkspace({
               onSelectBubble={onSelectBubble}
             />
           ))}
+        </div>
+      )}
+
+      {isFocusMode && (
+        <div className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0B10]/85 px-2.5 py-1.5 shadow-2xl backdrop-blur-xl">
+          {readingLayout === 'paged' && (
+            <>
+              <button
+                type="button"
+                disabled={!canGoPrev}
+                onClick={() => goToPage(safeIndex - 1)}
+                aria-label="Trang trước"
+                className="cursor-pointer rounded-full p-1.5 text-slate-200 transition hover:bg-white/10 disabled:opacity-30"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="inline-flex items-center gap-1 px-1.5 text-[11px] font-bold text-amber-300">
+                {currentPage?.status === 'translating' && (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                )}
+                {safeIndex + 1}/{pages.length}
+              </span>
+              <button
+                type="button"
+                disabled={!canGoNext}
+                onClick={() => goToPage(safeIndex + 1)}
+                aria-label="Trang sau"
+                className="cursor-pointer rounded-full p-1.5 text-slate-200 transition hover:bg-white/10 disabled:opacity-30"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <span className="h-3.5 w-px bg-white/15" />
+            </>
+          )}
+
+          <button
+            type="button"
+            onPointerDown={onPeekStart}
+            onPointerUp={onPeekEnd}
+            onPointerLeave={onPeekEnd}
+            title="Giữ để xem chữ gốc"
+            aria-label="Giữ xem gốc"
+            className="cursor-pointer rounded-full p-1.5 text-slate-200 transition hover:bg-white/10"
+          >
+            <Eye className="h-4 w-4 text-amber-400" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onExitFocusMode}
+            title="Thoát toàn màn hình (Esc hoặc F)"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/20"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+            <span>Thoát</span>
+          </button>
         </div>
       )}
     </main>

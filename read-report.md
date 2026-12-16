@@ -91,3 +91,10 @@
 - **Thay đổi**:
   - `server/routes/translateRoute.ts`, `server/utils/geminiVision.ts`, `server/index.ts`: Hỗ trợ mảng `GEMINI_API_KEYS` phân tách bởi dấu phẩy; thử tuần tự từng key cho cùng model trước khi chuyển model dự phòng.
   - `.env` (chỉ lưu local, bị `.gitignore` bỏ qua): Bổ sung 3 API Key vào `GEMINI_API_KEYS`.
+
+## Giai đoạn 14: Chế Độ Toàn Màn Hình (Focus Mode), Thu Gọn Mobile & Preload Ảnh Nút Next
+- **Mục tiêu**: Đọc vừa khít màn hình không cần cuộn, ẩn toàn bộ thanh trên khi bật Toàn màn hình (`F`), thu gọn kích thước trên điện thoại và tải sẵn ảnh 3 trang kế tiếp để ấn Next hiện tức thì.
+- **Thay đổi**:
+  - `src/App.tsx`, `src/components/layout/HeaderBar.tsx`, `src/components/reader/ReaderToolbar.tsx`: Thêm nút **Toàn màn hình** (phím `F` / `Esc`), tự động ẩn thanh điều khiển trên đầu và gọi Fullscreen API (có fallback Zen Mode trên iOS).
+  - `src/components/reader/MangaPageCard.tsx`, `src/components/reader/PagedNavigator.tsx`: Tự co ảnh `max-h-[97dvh]` vừa khít màn hình khi ở Focus Mode; thu gọn padding, font chữ và nút bấm trên Mobile.
+  - `src/components/reader/ReaderWorkspace.tsx`: Tích hợp Image Preloader tải trước ảnh `safeIndex + 1..3` vào bộ nhớ trình duyệt kết hợp thanh nổi siêu nhỏ ở góc dưới khi đọc Toàn màn hình.

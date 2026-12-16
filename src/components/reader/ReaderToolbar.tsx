@@ -4,6 +4,7 @@ import {
   CheckCheck,
   Download,
   Loader2,
+  Maximize2,
   ScrollText,
   Sparkles,
   Type,
@@ -34,6 +35,7 @@ interface ReaderToolbarProps {
   onOpenSettings: () => void;
   extractError: string | null;
   restoredFromCache: boolean;
+  onEnterFocusMode: () => void;
 }
 
 export function ReaderToolbar({
@@ -55,13 +57,14 @@ export function ReaderToolbar({
   onOpenSettings,
   extractError,
   restoredFromCache,
+  onEnterFocusMode,
 }: ReaderToolbarProps) {
   return (
-    <div className="mb-5 rounded-2xl border border-white/10 bg-[#12141E]/90 p-4 shadow-xl backdrop-blur-md">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-3 rounded-2xl border border-white/10 bg-[#12141E]/90 p-2.5 shadow-xl backdrop-blur-md sm:mb-5 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-bold text-white sm:text-lg">{meta.title}</h1>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <h1 className="truncate text-sm font-bold text-white sm:text-lg">{meta.title}</h1>
+          <p className="mt-0.5 text-[11px] text-slate-400 sm:text-xs">
             Tìm thấy <strong className="text-slate-200">{totalPages}</strong> trang • Đã dịch{' '}
             {doneCount}/{totalPages} ({progressPercent}%)
             {typeof meta.filteredWebpCount === 'number' && meta.filteredWebpCount > 0 && (
@@ -140,6 +143,16 @@ export function ReaderToolbar({
 
           <button
             type="button"
+            onClick={onEnterFocusMode}
+            title="Toàn màn hình (Phím F)"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-300 ring-1 ring-sky-400/30 transition hover:bg-sky-500/25 sm:px-3 sm:py-2 sm:text-xs"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Toàn màn hình</span>
+          </button>
+
+          <button
+            type="button"
             disabled={Boolean(exportProgress) || doneCount === 0}
             onClick={onExportChapter}
             title={
@@ -147,7 +160,7 @@ export function ReaderToolbar({
                 ? 'Hãy dịch ít nhất 1 trang trước khi tải về'
                 : 'Tải toàn bộ bản truyện đã dịch thành file đọc Offline (.html)'
             }
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-400/30 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40 sm:px-3 sm:py-2 sm:text-xs"
           >
             {exportProgress ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -33,6 +33,7 @@ export function App() {
   const [urlInput, setUrlInput] = useState('');
   const [viewMode, setViewMode] = useState<ReaderViewMode>('translated');
   const [isPeekingOriginal, setIsPeekingOriginal] = useState(false);
+  const [isFocusMode, setIsFocusMode] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingTarget, setEditingTarget] = useState<{ pageIndex: number; bubbleId: string } | null>(
     null
@@ -77,21 +78,65 @@ export function App() {
     clearError,
   } = useChapterLoader(handlePagesLoaded);
 
+  const enterFocusMode = useCallback(() => {
+    setIsFocusMode(true);
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        void document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // iOS Safari fallback: Zen Focus Mode still hides toolbars & fits 97dvh
+    }
+  }, []);
+
+  const exitFocusMode = useCallback(() => {
+    setIsFocusMode(false);
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        void document.exitFullscreen();
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) setIsFocusMode(false);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Alt') setIsPeekingOriginal(true);
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (!inInput && !document.querySelector('dialog[open]') && (e.key === 'f' || e.key === 'F')) {
+        if (chapterMeta && pages.length > 0) {
+          e.preventDefault();
+          if (isFocusMode) exitFocusMode();
+          else enterFocusMode();
+        }
+      }
+      if (e.key === 'Escape' && isFocusMode && !document.fullscreenElement) {
+        exitFocusMode();
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === 'Alt') setIsPeekingOriginal(false);
     };
+    document.addEventListener('fullscreenchange', onFsChange);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', () => setIsPeekingOriginal(false));
     return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, []);
+  }, [chapterMeta, pages.length, isFocusMode, enterFocusMode, exitFocusMode]);
 
   const handleSubmitUrl = (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,20 +162,23 @@ export function App() {
 
   return (
     <div className="min-h-screen text-slate-100">
-      <HeaderBar
-        urlInput={urlInput}
-        onUrlInputChange={setUrlInput}
-        onSubmitUrl={handleSubmitUrl}
-        isExtracting={isExtracting}
-        hasChapter={Boolean(chapterMeta && pages.length > 0)}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        onPeekStart={() => setIsPeekingOriginal(true)}
-        onPeekEnd={() => setIsPeekingOriginal(false)}
-        hasActiveApiKey={hasActiveApiKey}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onResetHome={handleResetHome}
-      />
+      {!isFocusMode && (
+        <HeaderBar
+          urlInput={urlInput}
+          onUrlInputChange={setUrlInput}
+          onSubmitUrl={handleSubmitUrl}
+          isExtracting={isExtracting}
+          hasChapter={Boolean(chapterMeta && pages.length > 0)}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          onPeekStart={() => setIsPeekingOriginal(true)}
+          onPeekEnd={() => setIsPeekingOriginal(false)}
+          hasActiveApiKey={hasActiveApiKey}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onResetHome={handleResetHome}
+          onEnterFocusMode={enterFocusMode}
+        />
+      )}
 
       {!chapterMeta || pages.length === 0 ? (
         <HeroLauncher
@@ -157,6 +205,8 @@ export function App() {
           readingLayout={settings.readingLayout}
           onReadingLayoutChange={(readingLayout) => updateSettings({ readingLayout })}
           isPeekingOriginal={isPeekingOriginal}
+          onPeekStart={() => setIsPeekingOriginal(true)}
+          onPeekEnd={() => setIsPeekingOriginal(false)}
           fontStyle={settings.fontStyle}
           onFontStyleChange={(fontStyle) => updateSettings({ fontStyle })}
           extractError={extractError}
@@ -171,6 +221,9 @@ export function App() {
             setEditingTarget({ pageIndex, bubbleId: bubble.id })
           }
           restoredFromCache={restoredFromCache}
+          isFocusMode={isFocusMode}
+          onEnterFocusMode={enterFocusMode}
+          onExitFocusMode={exitFocusMode}
         />
       )}
 

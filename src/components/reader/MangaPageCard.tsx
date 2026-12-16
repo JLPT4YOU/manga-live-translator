@@ -28,6 +28,7 @@ interface MangaPageCardProps {
   onApplyColors: (pageIndex: number, enriched: SpeechBubble[]) => void;
   onSelectBubble: (pageIndex: number, bubble: SpeechBubble) => void;
   isPagedMode?: boolean;
+  isFocusMode?: boolean;
   canGoPrev?: boolean;
   canGoNext?: boolean;
   onPrevPage?: () => void;
@@ -45,6 +46,7 @@ export function MangaPageCard({
   onApplyColors,
   onSelectBubble,
   isPagedMode = false,
+  isFocusMode = false,
   canGoPrev = false,
   canGoNext = false,
   onPrevPage,
@@ -108,10 +110,14 @@ export function MangaPageCard({
   const visibleBubbleCount = page.bubbles.filter((b) => !b.hidden).length;
   const showOverlays = viewMode !== 'original' && !isPeekingOriginal;
 
+  const fitViewport = isPagedMode && isFocusMode;
+
   const renderTranslatedPane = () => (
     <div
       ref={translatedBoxRef}
-      className="relative overflow-hidden rounded-xl bg-slate-900 shadow-2xl ring-1 ring-white/10"
+      className={`relative overflow-hidden rounded-lg bg-slate-900 shadow-2xl ring-1 ring-white/10 sm:rounded-xl ${
+        fitViewport ? 'mx-auto inline-block max-w-full' : 'w-full'
+      }`}
     >
       <img
         ref={imgRef}
@@ -120,7 +126,9 @@ export function MangaPageCard({
         crossOrigin="anonymous"
         {...(isLcpCandidate ? { fetchPriority: 'high' } : { loading: 'lazy' })}
         onLoad={() => setImgLoaded(true)}
-        className="block h-auto w-full select-none"
+        className={`block select-none ${
+          fitViewport ? 'max-h-[97dvh] w-auto max-w-full object-contain' : 'h-auto w-full'
+        }`}
       />
 
       {page.status === 'translating' && (
@@ -178,11 +186,12 @@ export function MangaPageCard({
   );
 
   return (
-    <article ref={cardRef} className="mx-auto w-full">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-        <span className="text-xs font-semibold text-slate-400">
-          Trang {page.index + 1} / {totalPages}
-        </span>
+    <article ref={cardRef} className={`mx-auto w-full ${fitViewport ? 'flex flex-col items-center' : ''}`}>
+      {!fitViewport && (
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 px-1 sm:mb-2 sm:gap-2">
+          <span className="text-[11px] font-semibold text-slate-400 sm:text-xs">
+            Trang {page.index + 1} / {totalPages}
+          </span>
 
         <div className="flex items-center gap-2">
           {page.status === 'idle' && (
@@ -235,6 +244,7 @@ export function MangaPageCard({
           )}
         </div>
       </div>
+      )}
 
       {page.status === 'error' && page.errorMessage && (
         <div className="mb-2.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200">
