@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import { validatePublicHttpUrl } from './urlSecurity.ts';
 import { fetchMangaDexChapter } from './mangadexExtractor.ts';
+import { fetchGalleryDetailWithRelated } from './nhentaiClient.ts';
 import {
   detectNumberedHtmlPattern,
   detectNumberedImagePattern,
@@ -19,6 +20,7 @@ export interface ExtractedChapterResult {
   pages: string[];
   strategy:
     | 'mangadex'
+    | 'nhentai-v2'
     | 'direct-image'
     | 'html-dom'
     | 'script-json'
@@ -70,6 +72,24 @@ export async function extractMangaPagesFromInput(
 
   if (lines.length === 0) {
     throw new Error('Vui lòng dán đường dẫn chương truyện hoặc link ảnh.');
+  }
+
+  // Case 0: Direct nhentai gallery code (#177013 or 177013) or nhentai.net/g/:id URL
+  const nhCodeMatch =
+    lines.length === 1
+      ? lines[0].match(/^#?(\d{1,7})$/) ||
+        lines[0].match(/nhentai\.net\/g\/(\d+)/i)
+      : null;
+  if (nhCodeMatch) {
+    const galleryId = Number(nhCodeMatch[1]);
+    const { gallery } = await fetchGalleryDetailWithRelated(galleryId);
+    return {
+      title: gallery.title,
+      sourceUrl: `https://nhentai.net/g/${gallery.id}`,
+      referer: 'https://nhentai.net/',
+      pages: gallery.pages.map((p) => p.imageUrl),
+      strategy: 'nhentai-v2',
+    };
   }
 
   // Case 1: Direct image URL(s) pasted by user

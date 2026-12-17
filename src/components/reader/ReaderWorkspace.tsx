@@ -57,6 +57,7 @@ interface ReaderWorkspaceProps {
   resolvedTheme: ResolvedColorScheme;
   onToggleTheme: () => void;
   onResetHome: () => void;
+  onBackToDetail?: () => void;
 }
 
 export function ReaderWorkspace({
@@ -99,6 +100,7 @@ export function ReaderWorkspace({
   resolvedTheme,
   onToggleTheme,
   onResetHome,
+  onBackToDetail,
 }: ReaderWorkspaceProps) {
   const [exportProgress, setExportProgress] = useState<string | null>(null);
 
@@ -197,6 +199,7 @@ export function ReaderWorkspace({
             resolvedTheme={resolvedTheme}
             onToggleTheme={onToggleTheme}
             onEnterFocusMode={onEnterFocusMode}
+            onBackToDetail={onBackToDetail}
           />
         </HeaderBar>
       )}

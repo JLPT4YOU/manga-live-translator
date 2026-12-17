@@ -1,11 +1,85 @@
 import type { ChapterMeta } from '../types/manga.types.ts';
+import type { GallerySortMode } from '../types/nhentai.types.ts';
+
+export type PortalTab = 'catalog' | 'library' | 'paste';
+
+export interface CatalogQueryParams {
+  q?: string;
+  sort?: GallerySortMode;
+  lang?: 'all' | 'japanese' | 'english' | 'chinese';
+  artist?: string;
+  tags?: string[];
+  excludeTags?: string[];
+  tagId?: number;
+  tagName?: string;
+  page?: number;
+}
 
 export type ParsedRoute =
-  | { kind: 'home' }
+  | { kind: 'catalog'; params: CatalogQueryParams }
+  | { kind: 'library' }
+  | { kind: 'paste' }
+  | { kind: 'gallery-detail'; galleryId: number }
+  | { kind: 'gallery-read'; galleryId: number; pageIndex: number }
   | { kind: 'demo'; pageIndex: number }
   | { kind: 'read'; sourceUrl: string; pageIndex: number };
 
 const DEMO_SOURCE_URL = 'demo://midnight-gate-ch1';
+
+const VALID_SORTS = new Set<GallerySortMode>([
+  'date',
+  'popular-today',
+  'popular-week',
+  'popular',
+]);
+
+const VALID_LANGS = new Set(['all', 'japanese', 'english', 'chinese']);
+
+/**
+ * Parse quick gallery code (#177013, 177013, g/177013, https://nhentai.net/g/177013).
+ */
+export function parseQuickGalleryCode(input: string): number | null {
+  const trimmed = input.trim();
+  const match =
+    trimmed.match(/^#?(\d{1,7})$/) ||
+    trimmed.match(/(?:^|\/)g\/(\d{1,7})(?:\/|$|\?|#)/i);
+  if (!match) return null;
+  const num = Number.parseInt(match[1], 10);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+function parseCsvList(raw: string | null): string[] | undefined {
+  if (!raw) return undefined;
+  const list = Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+  return list.length > 0 ? list : undefined;
+}
+
+/**
+ * Build URL path for catalog filtering & pagination.
+ */
+export function buildCatalogPath(params: CatalogQueryParams): string {
+  const search = new URLSearchParams();
+  if (params.q && params.q.trim()) search.set('q', params.q.trim());
+  if (params.sort && params.sort !== 'date') search.set('sort', params.sort);
+  if (params.lang && params.lang !== 'all') search.set('lang', params.lang);
+  if (params.artist && params.artist.trim()) search.set('artist', params.artist.trim());
+  if (params.tags && params.tags.length > 0) search.set('tags', params.tags.join(','));
+  if (params.excludeTags && params.excludeTags.length > 0) {
+    search.set('exclude', params.excludeTags.join(','));
+  }
+  if (params.tagId && params.tagId > 0) search.set('tagId', String(params.tagId));
+  if (params.tagName && params.tagName.trim()) search.set('tagName', params.tagName.trim());
+  if (params.page && params.page > 1) search.set('page', String(params.page));
+  const qs = search.toString();
+  return qs ? `/?${qs}` : '/';
+}
 
 /**
  * Convert a chapter title (including Vietnamese diacritics) into a clean URL slug.
@@ -28,10 +102,13 @@ export function slugifyTitle(title: string): string {
  * Build an app URL path with `/` segments for the active chapter and 1-based page.
  */
 export function buildChapterPath(
-  meta: Pick<ChapterMeta, 'title' | 'sourceUrl' | 'isDemo'>,
+  meta: Pick<ChapterMeta, 'title' | 'sourceUrl' | 'isDemo' | 'galleryId'>,
   pageIndex = 0
 ): string {
   const pageNum = Math.max(1, Math.floor(pageIndex) + 1);
+  if (meta.galleryId && meta.galleryId > 0) {
+    return `/gallery/${meta.galleryId}/trang-${pageNum}`;
+  }
   if (meta.isDemo || meta.sourceUrl === DEMO_SOURCE_URL || meta.sourceUrl.startsWith('demo://')) {
     return `/demo/trang-${pageNum}`;
   }
@@ -54,8 +131,52 @@ export function parseLocationRoute(
   loc: Pick<Location, 'pathname' | 'search'> = window.location
 ): ParsedRoute {
   const segments = loc.pathname.split('/').filter(Boolean);
+  const params = new URLSearchParams(loc.search);
+
   if (segments.length === 0) {
-    return { kind: 'home' };
+    const sortRaw = params.get('sort') || 'date';
+    const langRaw = params.get('lang') || 'all';
+    const tagIdRaw = Number(params.get('tagId') || 0);
+    const pageRaw = Number(params.get('page') || 1);
+    return {
+      kind: 'catalog',
+      params: {
+        q: params.get('q')?.trim() || undefined,
+        sort: VALID_SORTS.has(sortRaw as GallerySortMode) ? (sortRaw as GallerySortMode) : 'date',
+        lang: VALID_LANGS.has(langRaw)
+          ? (langRaw as 'all' | 'japanese' | 'english' | 'chinese')
+          : 'all',
+        artist: params.get('artist')?.trim() || undefined,
+        tags: parseCsvList(params.get('tags')),
+        excludeTags: parseCsvList(params.get('exclude')),
+        tagId: Number.isFinite(tagIdRaw) && tagIdRaw > 0 ? Math.floor(tagIdRaw) : undefined,
+        tagName: params.get('tagName')?.trim() || undefined,
+        page: Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.floor(pageRaw) : 1,
+      },
+    };
+  }
+
+  if (segments[0] === 'library') {
+    return { kind: 'library' };
+  }
+
+  if (segments[0] === 'paste') {
+    return { kind: 'paste' };
+  }
+
+  if (segments[0] === 'gallery') {
+    const galleryId = Number.parseInt(segments[1] || '', 10);
+    if (!Number.isFinite(galleryId) || galleryId <= 0) {
+      return { kind: 'catalog', params: {} };
+    }
+    if (segments[2]) {
+      return {
+        kind: 'gallery-read',
+        galleryId,
+        pageIndex: parsePageSegment(segments[2]),
+      };
+    }
+    return { kind: 'gallery-detail', galleryId };
   }
 
   if (segments[0] === 'demo') {
@@ -66,10 +187,9 @@ export function parseLocationRoute(
   }
 
   if (segments[0] === 'read') {
-    const params = new URLSearchParams(loc.search);
     const sourceUrl = params.get('url')?.trim() || '';
     if (!sourceUrl) {
-      return { kind: 'home' };
+      return { kind: 'catalog', params: {} };
     }
     return {
       kind: 'read',
@@ -78,7 +198,7 @@ export function parseLocationRoute(
     };
   }
 
-  return { kind: 'home' };
+  return { kind: 'catalog', params: {} };
 }
 
 /**

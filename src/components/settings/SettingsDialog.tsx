@@ -4,11 +4,13 @@ import type { GeminiModelOption, TranslatorSettings } from '../../types/manga.ty
 import type { ColorSchemePreference, ResolvedColorScheme } from '../../hooks/useColorScheme.ts';
 import { GEMINI_VISION_MODELS } from '../../constants/geminiModels.ts';
 import { attachDialogLightDismissFallback } from '../../utils/lightDismissFallback.ts';
+import { NhentaiSettingsSection } from './NhentaiSettingsSection.tsx';
 
 interface SettingsDialogProps {
   isOpen: boolean;
   settings: TranslatorSettings;
   hasServerApiKey: boolean;
+  hasServerNhentaiKey: boolean;
   onUpdateSettings: (patch: Partial<TranslatorSettings>) => void;
   colorScheme: ColorSchemePreference;
   systemTheme: ResolvedColorScheme;
@@ -20,6 +22,7 @@ export function SettingsDialog({
   isOpen,
   settings,
   hasServerApiKey,
+  hasServerNhentaiKey,
   onUpdateSettings,
   colorScheme,
   systemTheme,
@@ -181,6 +184,12 @@ export function SettingsDialog({
             Dịch cả chữ hiệu ứng âm thanh (SFX) ngoài khung thoại
           </span>
         </label>
+
+        <NhentaiSettingsSection
+          settings={settings}
+          hasServerNhentaiKey={hasServerNhentaiKey}
+          onUpdateSettings={onUpdateSettings}
+        />
 
         <div>
           <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">

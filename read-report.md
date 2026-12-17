@@ -246,3 +246,42 @@
 - **Thay đổi**:
   - `server/routes/proxyRoute.ts`: Tách `resolveImageRequestParams` dùng chung; nâng cấp `handleImageProxy` sang cơ chế stream trực tiếp (`Readable.fromWeb` + backpressure `pause`/`resume`), hỗ trợ hủy kết nối upstream khi client đóng sớm (`AbortController`), đồng thời vẫn gom cache RAM cho ảnh `<= 6 MB` để tái sử dụng với `fetchRemoteImageBuffer` khi dịch qua Gemini Vision.
 - **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 29: Xây Dựng Trang Web Đọc Truyện Online Chuẩn Chỉnh (nhentai API v2 + Bộ Dịch AI)
+- **Mục tiêu**: Nâng cấp từ công cụ dán link đơn lẻ thành cổng đọc truyện hoàn chỉnh gồm Khám phá (Mới nhất / Thịnh hành / Tìm kiếm / Lọc ngôn ngữ & Tag), Chi tiết truyện (Thông tin + Xem trước trang + Truyện liên quan), Tủ truyện cá nhân, Ngẫu nhiên và kết nối trực tiếp với bộ đọc & dịch AI sẵn có.
+- **Các file đã tạo / cập nhật**:
+  - `src/types/nhentai.types.ts`, `src/types/manga.types.ts`: Khai báo kiểu TypeScript nghiêm ngặt cho danh mục, chi tiết, tag, bookmark và cấu hình API v2 (`nhentaiApiKey`, `nhentaiApiBase`, `blacklistedTags`).
+  - `server/utils/nhentaiNormalizer.ts`, `server/utils/nhentaiClient.ts`, `server/routes/nhentaiRoute.ts`, `server/index.ts`, `server/utils/htmlImageExtractor.ts`, `render.yaml`: Adapter gọi nhentai API v2 kèm `Authorization: Key`, cache RAM 60s, chuẩn hóa dual-schema, chẩn đoán lỗi mạng/TLS và hỗ trợ dán mã `#ID` trực tiếp.
+  - `src/utils/chapterRouter.ts`, `src/utils/localLibraryStore.ts`, `src/hooks/useTranslatorSettings.ts`, `src/components/settings/NhentaiSettingsSection.tsx`, `src/components/settings/SettingsDialog.tsx`: Mở rộng điều hướng `/`, `/library`, `/paste`, `/gallery/:id`, `/gallery/:id/trang-:n`, lưu tủ truyện local và ẩn tag nội bộ (Blacklist).
+  - `src/hooks/useGalleryCatalog.ts`, `src/hooks/useGalleryDetail.ts`, `src/hooks/usePortalState.ts`, `src/hooks/useFocusAndKeys.ts`, `src/hooks/useAppRouting.ts`: Tách sạch logic gọi API, chuyển đổi sang `MangaPageItem[]`, điều hướng và phím tắt.
+  - `src/components/layout/HeaderBar.tsx`, `src/components/layout/HeaderPortalControls.tsx`, `src/components/catalog/CatalogView.tsx`, `src/components/catalog/CatalogFilterBar.tsx`, `src/components/catalog/GalleryCard.tsx`, `src/components/catalog/GalleryDetailView.tsx`, `src/components/catalog/TagGroupList.tsx`, `src/components/catalog/PagePreviewGrid.tsx`, `src/components/catalog/LibraryView.tsx`, `src/components/catalog/PortalShell.tsx`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/App.tsx`: Hoàn thiện giao diện cổng đọc truyện chuẩn Responsive + Dark/Light OLED, hỗ trợ đọc bản gốc 0 Token và quay lại trang chi tiết truyện từ thanh đọc.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi; kiểm tra toàn bộ file mới/sửa đều `< 290` dòng; chạy test Express routes & normalizer/router pass.
+
+
+## Giai đoạn 30: Bộ Lọc Chuyên Sâu Theo Tag (Bao Gồm / Loại Trừ) & Tác Giả (Artist)
+- **Mục tiêu**: Bổ sung mục lọc chuyên sâu theo Tác giả (`artist:"..."`) và kết hợp nhiều Tag bao gồm (`tag:"..."`) / loại trừ (`-tag:"..."`) ngay trên trang Khám phá, đồng thời cho phép bấm trực tiếp vào tên Tác giả dưới mỗi thẻ truyện để lọc nhanh.
+- **Thay đổi**:
+  - `src/utils/chapterRouter.ts`, `server/utils/nhentaiClient.ts`, `server/routes/nhentaiRoute.ts`, `src/hooks/useGalleryCatalog.ts`: Mở rộng URL query (`artist`, `tags`, `exclude`) và bộ ghép cú pháp tìm kiếm kết hợp đồng thời Tag + Tác giả + Ngôn ngữ + Sắp xếp.
+  - `src/components/catalog/TagArtistFilterPanel.tsx`, `src/components/catalog/CatalogFilterBar.tsx`: Tạo bảng mở rộng **Tag & Tác giả** gồm ô lọc Tác giả kèm gợi ý động từ trang hiện tại / tủ truyện, ô nhập nhiều Tag bao gồm/loại trừ, nhóm 20 Tag định dạng & thể loại phổ biến chọn nhanh 1 chạm, và dải chip hiển thị bộ lọc đang bật.
+  - `src/components/catalog/GalleryCard.tsx`, `src/components/catalog/CatalogView.tsx`, `src/components/catalog/PortalShell.tsx`: Biến tên Tác giả trên thẻ truyện thành nút lọc trực tiếp và đồng bộ click tag ở trang chi tiết về đúng bộ lọc `artist` hoặc `tags`.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi; toàn bộ file `< 270` dòng; smoke test kiểm chứng ghép query `artist` + `tag` + `-tag` + `language` pass.
+
+
+## Giai đoạn 31: Xoá Sạch Chữ Gốc Tới Từng Pixel & Tách Thuỳ Bong Bóng (Chống Chữ Gốc/Dịch Lẫn Lộn)
+- **Mục tiêu**: Khắc phục lỗi bản dịch đè lên bản gốc nhưng không xoá sạch (còn sót cột chữ Nhật ngoài `box_2d`, bong bóng ghép nhiều thuỳ bị đặt chữ lệch).
+- **Thay đổi**:
+  - `server/utils/geminiPromptBuilder.ts` (mới), `server/utils/geminiVision.ts`: Prompt/schema yêu cầu `box_2d` bao trọn 100% cột chữ (kể cả dấu `…!?`, furigana), tách riêng từng thuỳ bong bóng ghép, lọc trùng toạ độ (`deduplicateDetectedBubbles`).
+  - `src/utils/bubbleMaskCleaner.ts`, `bubbleEnclosedHoleEraser.ts`, `bubblePixelOps.ts`, `bubbleLobePartition.ts` (mới): Dò vùng nền bong bóng kín bằng flood-fill, xoá mọi nét chữ bên trong (không phụ thuộc `box_2d`) + nội suy theo scanline giữ nguyên viền/gradient; Voronoi theo cổ thắt để tách các thuỳ và canh lại hộp chữ vào lõi mỗi thuỳ; bong bóng hở/SFX dùng thuật toán cụm ký tự.
+  - `src/hooks/useBubbleCanvasCleaner.ts` (mới), `MangaPageCard.tsx`, `BubbleOverlay.tsx`, `bubbleGeometry.ts`, `exportTranslatedManga.ts`: Lớp `<canvas>` xoá chữ phủ trên ảnh, chữ dịch đặt theo hộp lõi đã tinh chỉnh; xuất `.html` dùng cùng thuật toán.
+- **Kiểm thử**: `npm run build` pass; kịch bản mô phỏng (cột chữ ngoài box, 3 thuỳ dính nhau, bong bóng tối, khuôn mặt) pass — chữ gốc xoá sạch, viền & mặt nhân vật nguyên vẹn.
+
+
+## Giai đoạn 32: Đồng Bộ Giao Diện Tủ Truyện Giống Trang Chủ
+- **Mục tiêu**: Thiết kế lại trang Tủ truyện (`LibraryView`) dùng chung bố cục lưới, thẻ truyện (`GalleryCard`), huy hiệu ngôn ngữ/số trang đã dịch và thanh tìm kiếm/lọc/sắp xếp đồng bộ với trang chủ (`CatalogView` + `CatalogFilterBar`).
+- **Các file đã cập nhật**:
+  - `src/utils/localLibraryStore.ts`: Thêm `getTranslatedPagesByGalleryId` (dùng chung cho cả `CatalogView` và `LibraryView`) và `bookmarkToGallerySummary`.
+  - `src/components/catalog/GalleryCard.tsx`: Thêm tuỳ chọn `onRemove` để tái sử dụng trực tiếp `GalleryCard` trong Tủ truyện với nút xoá nhanh ở góc trên phải.
+  - `src/components/catalog/LibraryView.tsx`: Đồng bộ khung `max-w-7xl`, lưới responsive `2 → 6` cột, thanh tìm kiếm + sắp xếp (`Mới lưu`, `Tên A-Z`, `Nhiều trang`, `Đã dịch`) + lọc ngôn ngữ, hiển thị tiến độ trang đã dịch và bấm lọc theo tác giả.
+  - `src/components/catalog/PortalShell.tsx`: Kết nối `onSelectArtist` và `onBrowseCatalog` cho `LibraryView`.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.

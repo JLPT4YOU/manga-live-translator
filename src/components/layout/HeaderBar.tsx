@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Dices,
   Link2,
   Loader2,
   Maximize2,
@@ -11,6 +12,12 @@ import {
   X,
 } from 'lucide-react';
 import type { ResolvedColorScheme } from '../../hooks/useColorScheme.ts';
+import type { PortalTab } from '../../utils/chapterRouter.ts';
+import {
+  HeaderDesktopSearch,
+  HeaderMobileSearch,
+  HeaderPortalNav,
+} from './HeaderPortalControls.tsx';
 
 interface HeaderBarProps {
   urlInput: string;
@@ -25,6 +32,13 @@ interface HeaderBarProps {
   onResetHome: () => void;
   onEnterFocusMode: () => void;
   progressPercent?: number;
+  activePortalTab?: PortalTab;
+  onSelectPortalTab?: (tab: PortalTab) => void;
+  bookmarkCount?: number;
+  searchDraft?: string;
+  onSearchSubmit?: (rawQuery: string) => void;
+  onRandomGallery?: () => void;
+  isRandomLoading?: boolean;
   children?: React.ReactNode;
 }
 
@@ -41,9 +55,21 @@ export function HeaderBar({
   onResetHome,
   onEnterFocusMode,
   progressPercent,
+  activePortalTab = 'catalog',
+  onSelectPortalTab,
+  bookmarkCount = 0,
+  searchDraft = '',
+  onSearchSubmit,
+  onRandomGallery,
+  isRandomLoading = false,
   children,
 }: HeaderBarProps) {
   const [urlBarOpen, setUrlBarOpen] = useState(false);
+  const [localSearch, setLocalSearch] = useState(searchDraft);
+
+  useEffect(() => {
+    setLocalSearch(searchDraft);
+  }, [searchDraft]);
 
   useEffect(() => {
     if (!urlBarOpen) return;
@@ -59,29 +85,70 @@ export function HeaderBar({
     setUrlBarOpen(false);
   };
 
+  const handleSearchFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSearchSubmit?.(localSearch);
+  };
+
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/95 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/95">
-      <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-1.5 px-2 sm:gap-2 sm:px-4">
-        <button
-          type="button"
-          onClick={onResetHome}
-          title="Về trang chủ MangaFlow"
-          aria-label="Về trang chủ MangaFlow"
-          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg text-left transition-colors hover:text-blue-600 dark:hover:text-blue-400"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
-            <BookOpen className="h-4 w-4" aria-hidden="true" />
-          </span>
-          {!hasChapter && (
-            <span className="text-sm font-bold tracking-tight text-zinc-900 sm:text-base dark:text-zinc-100">
-              MangaFlow
+      <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-2.5 sm:px-4">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={onResetHome}
+            title="Về trang chủ MangaFlow"
+            aria-label="Về trang chủ MangaFlow"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg text-left transition-colors hover:text-blue-600 dark:hover:text-blue-400"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
             </span>
+            {!hasChapter && (
+              <span className="hidden text-sm font-bold tracking-tight text-zinc-900 sm:inline sm:text-base dark:text-zinc-100">
+                MangaFlow
+              </span>
+            )}
+          </button>
+
+          {!hasChapter && onSelectPortalTab && (
+            <HeaderPortalNav
+              activePortalTab={activePortalTab}
+              onSelectPortalTab={onSelectPortalTab}
+              bookmarkCount={bookmarkCount}
+            />
           )}
-        </button>
+        </div>
 
         {hasChapter && children}
 
+        {!hasChapter && onSearchSubmit && (
+          <HeaderDesktopSearch
+            localSearch={localSearch}
+            onLocalSearchChange={setLocalSearch}
+            onSearchSubmit={handleSearchFormSubmit}
+          />
+        )}
+
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          {!hasChapter && onRandomGallery && (
+            <button
+              type="button"
+              onClick={onRandomGallery}
+              disabled={isRandomLoading}
+              title="Mở ngẫu nhiên một bộ truyện"
+              aria-label="Mở truyện ngẫu nhiên"
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+            >
+              {isRandomLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Dices className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-400" aria-hidden="true" />
+              )}
+              <span className="hidden lg:inline">Ngẫu nhiên</span>
+            </button>
+          )}
+
           {hasChapter && (
             <>
               <button
@@ -96,11 +163,7 @@ export function HeaderBar({
                     : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
                 }`}
               >
-                {urlBarOpen ? (
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
+                {urlBarOpen ? <X className="h-3.5 w-3.5" aria-hidden="true" /> : <Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
               </button>
 
               <button
@@ -118,15 +181,9 @@ export function HeaderBar({
           <button
             type="button"
             onClick={onToggleTheme}
-            aria-label={
-              resolvedTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
-            }
-            title={
-              resolvedTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
-            }
-            className={`${
-              hasChapter ? 'hidden sm:inline-flex' : 'inline-flex'
-            } h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700`}
+            aria-label={resolvedTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+            title={resolvedTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+            className={`${hasChapter ? 'hidden sm:inline-flex' : 'inline-flex'} h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700`}
           >
             {resolvedTheme === 'dark' ? (
               <Sun className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
@@ -142,32 +199,26 @@ export function HeaderBar({
             title="Cài đặt dịch thuật"
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-50 sm:px-2.5 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
           >
-            <span
-              aria-hidden="true"
-              className={`h-2 w-2 rounded-full ${
-                hasActiveApiKey ? 'bg-emerald-500' : 'bg-amber-500'
-              }`}
-            />
-            <SlidersHorizontal
-              className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-400"
-              aria-hidden="true"
-            />
+            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${hasActiveApiKey ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-400" aria-hidden="true" />
             <span className={hasChapter ? 'hidden xl:inline' : 'hidden sm:inline'}>Cài đặt</span>
           </button>
         </div>
       </div>
 
+      {!hasChapter && onSearchSubmit && (
+        <HeaderMobileSearch
+          localSearch={localSearch}
+          onLocalSearchChange={setLocalSearch}
+          onSearchSubmit={handleSearchFormSubmit}
+        />
+      )}
+
       {hasChapter && urlBarOpen && (
-        <form
-          onSubmit={handleUrlSubmit}
-          className="border-t border-zinc-100 bg-zinc-50/95 px-2 py-2 sm:px-4 dark:border-zinc-800 dark:bg-zinc-900/95"
-        >
+        <form onSubmit={handleUrlSubmit} className="border-t border-zinc-100 bg-zinc-50/95 px-2 py-2 sm:px-4 dark:border-zinc-800 dark:bg-zinc-900/95">
           <div className="mx-auto flex max-w-2xl items-center gap-1.5">
             <div className="relative flex-1">
-              <Link2
-                className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
-                aria-hidden="true"
-              />
+              <Link2 className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
               <input
                 type="url"
                 value={urlInput}
@@ -183,11 +234,7 @@ export function HeaderBar({
               disabled={isExtracting}
               className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
             >
-              {isExtracting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
+              {isExtracting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
               <span>Mở</span>
             </button>
           </div>
@@ -196,10 +243,7 @@ export function HeaderBar({
 
       {hasChapter && typeof progressPercent === 'number' && (
         <div className="h-0.5 w-full bg-zinc-100 dark:bg-zinc-800">
-          <div
-            style={{ width: `${progressPercent}%` }}
-            className="h-full bg-blue-600 transition-all duration-300"
-          />
+          <div style={{ width: `${progressPercent}%` }} className="h-full bg-blue-600 transition-[width] duration-300 dark:bg-blue-500" />
         </div>
       )}
     </header>

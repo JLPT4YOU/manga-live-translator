@@ -13,6 +13,9 @@ const DEFAULT_SETTINGS: TranslatorSettings = {
   contextHint: '',
   webpOnly: true,
   readingLayout: 'paged',
+  nhentaiApiKey: '',
+  nhentaiApiBase: '',
+  blacklistedTags: [],
 };
 
 export function useTranslatorSettings() {
@@ -27,6 +30,7 @@ export function useTranslatorSettings() {
   });
 
   const [hasServerApiKey, setHasServerApiKey] = useState(false);
+  const [hasServerNhentaiKey, setHasServerNhentaiKey] = useState(false);
 
   useEffect(() => {
     try {
@@ -39,8 +43,9 @@ export function useTranslatorSettings() {
   useEffect(() => {
     fetch('/api/health')
       .then((r) => r.json())
-      .then((data: { hasServerApiKey?: boolean }) => {
+      .then((data: { hasServerApiKey?: boolean; hasNhentaiApiKey?: boolean }) => {
         setHasServerApiKey(Boolean(data.hasServerApiKey));
+        setHasServerNhentaiKey(Boolean(data.hasNhentaiApiKey));
       })
       .catch(() => {});
   }, []);
@@ -55,6 +60,7 @@ export function useTranslatorSettings() {
     settings,
     updateSettings,
     hasServerApiKey,
+    hasServerNhentaiKey,
     hasActiveApiKey,
   };
 }

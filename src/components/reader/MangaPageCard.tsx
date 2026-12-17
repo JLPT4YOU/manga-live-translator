@@ -14,7 +14,7 @@ import type {
   ReaderViewMode,
   SpeechBubble,
 } from '../../types/manga.types.ts';
-import { enrichBubblesWithSampledColors } from '../../utils/bubbleColorSampler.ts';
+import { useBubbleCanvasCleaner } from '../../hooks/useBubbleCanvasCleaner.ts';
 import { BubbleOverlay } from './BubbleOverlay.tsx';
 
 interface MangaPageCardProps {
@@ -70,6 +70,19 @@ export function MangaPageCard({
   const [dimensions, setDimensions] = useState({ width: 760, height: 1080 });
 
   useEffect(() => {
+    setImgLoaded(false);
+  }, [page.displayUrl]);
+
+  const { cleanCanvasRef, refinedBoxes, cleanedBubbleIds } = useBubbleCanvasCleaner(
+    imgRef,
+    imgLoaded,
+    page.displayUrl,
+    page.index,
+    page.bubbles,
+    onApplyColors
+  );
+
+  useEffect(() => {
     if (isPagedMode || disableAutoLoad) return;
     const el = cardRef.current;
     if (!el) return;
@@ -118,15 +131,6 @@ export function MangaPageCard({
     return () => ro.disconnect();
   }, [imgLoaded, viewMode]);
 
-  useEffect(() => {
-    if (!imgLoaded || !imgRef.current || page.bubbles.length === 0) return;
-    const needsSampling = page.bubbles.some((b) => !b.fillColor);
-    if (!needsSampling) return;
-
-    const enriched = enrichBubblesWithSampledColors(imgRef.current, page.bubbles);
-    onApplyColors(page.index, enriched);
-  }, [imgLoaded, page.bubbles, page.index, onApplyColors]);
-
   const isLcpCandidate = page.index === 0 && !deferFirstPageImage;
   const visibleBubbleCount = page.bubbles.filter((b) => !b.hidden).length;
   const showOverlays = viewMode !== 'original' && !isPeekingOriginal;
@@ -157,6 +161,14 @@ export function MangaPageCard({
         }`}
       />
 
+      <canvas
+        ref={cleanCanvasRef}
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 z-[2] h-full w-full select-none ${
+          showOverlays && page.bubbles.length > 0 ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+
       {showOverlays &&
         page.bubbles.map((bubble) => (
           <BubbleOverlay
@@ -166,6 +178,8 @@ export function MangaPageCard({
             renderedHeight={dimensions.height}
             fontStyle={fontStyle}
             fontScale={fontScale}
+            refinedBox={refinedBoxes[bubble.id]}
+            isCanvasCleaned={cleanedBubbleIds.has(bubble.id)}
             onSelectBubble={(b) => onSelectBubble(page.index, b)}
           />
         ))}

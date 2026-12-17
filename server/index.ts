@@ -15,6 +15,11 @@ import {
   handleUpdateReadingProgress,
 } from './routes/cacheRoute.ts';
 import { isSupabaseEnabled } from './utils/supabaseStore.ts';
+import {
+  handleGetNhGallery,
+  handleListNhGalleries,
+  handleRandomNhGallery,
+} from './routes/nhentaiRoute.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -47,9 +52,14 @@ async function bootstrap() {
     res.json({
       ok: true,
       hasServerApiKey: Boolean(process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEYS),
+      hasNhentaiApiKey: Boolean(process.env.NHENTAI_API_KEY),
       hasSupabase: isSupabaseEnabled(),
     });
   });
+
+  app.get('/api/nh/galleries', handleListNhGalleries);
+  app.get('/api/nh/gallery/:id', handleGetNhGallery);
+  app.get('/api/nh/random', handleRandomNhGallery);
 
   app.post('/api/extract', handleExtractChapter);
   app.get('/api/image-proxy', handleImageProxy);

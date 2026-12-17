@@ -1,5 +1,6 @@
 import type { MangaFontStyle, MangaPageItem } from '../types/manga.types.ts';
 import { computeBubbleLayout, getFontFamilyCss } from './bubbleGeometry.ts';
+import { renderCleanedBubblesToCanvas } from './bubbleMaskCleaner.ts';
 import { toSafeFileName } from './smartTitle.ts';
 
 function loadCrossOriginImage(src: string): Promise<HTMLImageElement> {
@@ -40,75 +41,93 @@ async function renderPageToJpegDataUrl(
   fontScale = 1
 ): Promise<string> {
   const img = await loadCrossOriginImage(page.displayUrl);
-  const maxWidth = 1200;
-  const scale = img.naturalWidth > maxWidth ? maxWidth / img.naturalWidth : 1;
-  const w = Math.max(1, Math.round(img.naturalWidth * scale));
-  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const maxDim = 1280;
 
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  const analysis =
+    page.bubbles.length > 0
+      ? renderCleanedBubblesToCanvas(img, page.bubbles, canvas, false, maxDim)
+      : null;
+
+  if (!analysis) {
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const fallbackCtx = canvas.getContext('2d');
+    if (!fallbackCtx) throw new Error('Trình duyệt không hỗ trợ Canvas 2D.');
+    fallbackCtx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  }
+
+  const w = canvas.width;
+  const h = canvas.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Trình duyệt không hỗ trợ Canvas 2D.');
-
-  ctx.drawImage(img, 0, 0, w, h);
 
   const fontCss = getFontFamilyCss(fontStyle);
 
   for (const bubble of page.bubbles) {
     if (bubble.hidden) continue;
-    const layout = computeBubbleLayout(bubble, w, h, fontScale);
+    const refinedBox = analysis?.refinedBoxes[bubble.id];
+    const isCleaned = analysis?.cleanedBubbleIds.has(bubble.id) ?? false;
+    const sampled = analysis?.sampledColors[bubble.id];
+
+    const layout = computeBubbleLayout(bubble, w, h, fontScale, refinedBox);
     const bx = (layout.leftPercent / 100) * w;
     const by = (layout.topPercent / 100) * h;
     const bw = (layout.widthPercent / 100) * w;
     const bh = (layout.heightPercent / 100) * h;
 
-    const bg = bubble.fillColor || (bubble.isDarkBackground ? '#14161F' : '#FFFFFF');
-    const fg = bubble.textColor || (bubble.isDarkBackground ? '#F8FAFC' : '#0F172A');
+    const bg =
+      bubble.fillColor || sampled?.fillColor || (bubble.isDarkBackground ? '#14161F' : '#FFFFFF');
+    const fg =
+      bubble.textColor || sampled?.textColor || (bubble.isDarkBackground ? '#F8FAFC' : '#0F172A');
 
-    ctx.save();
-    ctx.fillStyle = bg;
-    ctx.shadowColor = bg;
-    ctx.shadowBlur = 8;
-
-    if (bubble.regionType === 'bubble') {
+    if (!isCleaned) {
+      ctx.save();
+      ctx.fillStyle = bg;
+      ctx.shadowColor = bg;
+      ctx.shadowBlur = 6;
       ctx.beginPath();
-      ctx.ellipse(bx + bw / 2, by + bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+      ctx.roundRect(bx, by, bw, bh, bubble.regionType === 'narration' ? 4 : Math.min(bw, bh) * 0.2);
       ctx.fill();
-    } else {
-      ctx.fillRect(bx, by, bw, bh);
+      ctx.restore();
     }
-    ctx.restore();
 
     ctx.save();
     ctx.fillStyle = fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    let fontSize = Math.max(11, layout.fontSizePx);
-    const padW = Math.max(20, bw * 0.86);
+    let fontSize = Math.max(10, layout.fontSizePx);
+    const padW = Math.max(20, bw * 0.92);
     let lines: string[] = [];
 
-    // Shrink font slightly if text exceeds bubble height
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      ctx.font = `700 ${fontSize}px ${fontCss}`;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      ctx.font = `600 ${fontSize}px ${fontCss}`;
       lines = wrapCanvasText(ctx, bubble.translatedText, padW);
-      if (lines.length * fontSize * 1.24 <= bh * 0.92 || fontSize <= 10) break;
-      fontSize = Math.max(10, fontSize * 0.88);
+      if (lines.length * fontSize * 1.18 <= bh * 0.96 || fontSize <= 8.5) break;
+      fontSize = Math.max(8.5, Number((fontSize * 0.9).toFixed(1)));
     }
 
-    const lineHeight = fontSize * 1.24;
+    const lineHeight = fontSize * 1.18;
     const totalH = lines.length * lineHeight;
     let startY = by + bh / 2 - totalH / 2 + lineHeight / 2;
 
+    if (isCleaned) {
+      ctx.strokeStyle = bg;
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+    }
+
     for (const line of lines) {
+      if (isCleaned) ctx.strokeText(line, bx + bw / 2, startY);
       ctx.fillText(line, bx + bw / 2, startY);
       startY += lineHeight;
     }
     ctx.restore();
   }
 
-  return canvas.toDataURL('image/jpeg', 0.9);
+  return canvas.toDataURL('image/jpeg', 0.92);
 }
 
 function escapeHtml(raw: string): string {

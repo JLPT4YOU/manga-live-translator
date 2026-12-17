@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Check, CheckCheck, Eye, Pencil, ScrollText, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, CheckCheck, Eye, Pencil, ScrollText, X } from 'lucide-react';
 import type {
   ChapterMeta,
   MangaFontStyle,
@@ -36,6 +36,7 @@ interface ReaderToolbarProps {
   resolvedTheme: ResolvedColorScheme;
   onToggleTheme: () => void;
   onEnterFocusMode: () => void;
+  onBackToDetail?: () => void;
 }
 
 export function ReaderToolbar({
@@ -65,6 +66,7 @@ export function ReaderToolbar({
   resolvedTheme,
   onToggleTheme,
   onEnterFocusMode,
+  onBackToDetail,
 }: ReaderToolbarProps) {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -126,6 +128,18 @@ export function ReaderToolbar({
           </form>
         ) : (
           <>
+            {onBackToDetail && (
+              <button
+                type="button"
+                onClick={onBackToDetail}
+                title="Quay lại trang thông tin truyện"
+                aria-label="Quay lại trang chi tiết truyện"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden md:inline">Chi tiết</span>
+              </button>
+            )}
             <h1
               title={meta.title}
               className="truncate text-xs font-semibold text-zinc-900 sm:text-sm dark:text-zinc-100"

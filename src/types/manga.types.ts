@@ -74,6 +74,9 @@ export interface TranslatorSettings {
   contextHint: string;
   webpOnly: boolean;
   readingLayout: ReadingLayoutMode;
+  nhentaiApiKey: string;
+  nhentaiApiBase: string;
+  blacklistedTags: string[];
 }
 
 export interface ChapterMeta {
@@ -84,4 +87,5 @@ export interface ChapterMeta {
   isDemo?: boolean;
   filteredWebpCount?: number;
   lastPageIndex?: number;
+  galleryId?: number;
 }

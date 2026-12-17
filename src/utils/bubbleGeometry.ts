@@ -1,4 +1,5 @@
 import type { MangaFontStyle, SpeechBubble } from '../types/manga.types.ts';
+import type { Box2D } from './bubbleLobePartition.ts';
 
 export interface ComputedBubbleLayout {
   topPercent: number;
@@ -11,42 +12,60 @@ export interface ComputedBubbleLayout {
 
 /**
  * Computes responsive overlay coordinates and initial Vietnamese font size.
- * Gently widens narrow vertical Japanese text columns so horizontal Vietnamese words wrap cleanly
- * without shrinking font size unnecessarily.
+ * When `refinedBox` is available from pixel-level bubble segmentation, positions text
+ * directly inside the verified safe core of that speech bubble / lobe.
  */
 export function computeBubbleLayout(
   bubble: SpeechBubble,
   renderedWidthPx: number,
   renderedHeightPx: number,
-  globalFontScale = 1
+  globalFontScale = 1,
+  refinedBox?: Box2D
 ): ComputedBubbleLayout {
-  const [ymin, xmin, ymax, xmax] = bubble.box_2d;
+  let top: number;
+  let left: number;
+  let height: number;
+  let width: number;
 
-  let top = Math.max(0, (ymin - 4) / 10);
-  let left = Math.max(0, (xmin - 4) / 10);
-  let height = Math.min(100 - top, (ymax - ymin + 8) / 10);
-  let width = Math.min(100 - left, (xmax - xmin + 8) / 10);
+  if (refinedBox) {
+    const [ymin, xmin, ymax, xmax] = refinedBox;
+    top = Math.max(0, ymin / 10);
+    left = Math.max(0, xmin / 10);
+    height = Math.min(100 - top, Math.max(2.4, (ymax - ymin) / 10));
+    width = Math.min(100 - left, Math.max(3.2, (xmax - xmin) / 10));
+  } else {
+    const [ymin, xmin, ymax, xmax] = bubble.box_2d;
+    top = Math.max(0, (ymin - 5) / 10);
+    left = Math.max(0, (xmin - 5) / 10);
+    height = Math.min(100 - top, (ymax - ymin + 10) / 10);
+    width = Math.min(100 - left, (xmax - xmin + 10) / 10);
 
-  // Widen narrow vertical columns inside speech bubbles so horizontal Vietnamese wraps cleanly
-  const rawAspect = height / Math.max(width, 0.5);
-  if (bubble.regionType === 'bubble' && rawAspect > 1.25 && width < 16) {
-    const extraWidth = Math.min(4.5, Math.max(1.8, (height - width) * 0.24));
-    left = Math.max(0, left - extraWidth / 2);
-    width = Math.min(100 - left, width + extraWidth);
+    const rawAspect = height / Math.max(width, 0.5);
+    if (bubble.regionType === 'bubble' && rawAspect > 1.25 && width < 16) {
+      const extraWidth = Math.min(4.5, Math.max(1.8, (height - width) * 0.24));
+      left = Math.max(0, left - extraWidth / 2);
+      width = Math.min(100 - left, width + extraWidth);
+    }
   }
 
-  top += bubble.offsetY || 0;
-  left += bubble.offsetX || 0;
+  top = Math.max(0, Math.min(98, top + (bubble.offsetY || 0)));
+  left = Math.max(0, Math.min(98, left + (bubble.offsetX || 0)));
 
-  const safeW = Math.max(42, (width / 100) * (renderedWidthPx || 720));
-  const safeH = Math.max(26, (height / 100) * (renderedHeightPx || 1020));
+  const pageW = renderedWidthPx || 720;
+  const pageH = renderedHeightPx || 1020;
+  const safeW = Math.max(38, (width / 100) * pageW);
+  const safeH = Math.max(24, (height / 100) * pageH);
 
+  // Cap effective height relative to width so tall Japanese vertical ovals don't over-inflate font size
+  const effectiveH = Math.min(safeH, Math.max(safeW * 1.48, pageH * 0.055));
   const charCount = Math.max(4, bubble.translatedText.length);
-  const usableArea = safeW * safeH * 0.74;
+  const usableArea = safeW * effectiveH * 0.68;
   const estimatedSize = Math.sqrt(usableArea / charCount);
 
-  const maxAllowedByBox = Math.min(24, safeH * 0.5, safeW * 0.34);
-  const baseFontPx = Math.max(10.5, Math.min(maxAllowedByBox, estimatedSize));
+  const responsiveMax = Math.max(14, Math.min(20.5, pageW * 0.0255));
+  const maxAllowedByBox = Math.min(responsiveMax, safeH * 0.48, safeW * 0.32);
+  const minBase = Math.max(9.5, Math.min(11, pageW * 0.0145));
+  const baseFontPx = Math.max(minBase, Math.min(maxAllowedByBox, estimatedSize));
   const fontSizePx = Number((baseFontPx * (bubble.fontScale || 1) * globalFontScale).toFixed(1));
 
   const borderRadius =
@@ -54,7 +73,7 @@ export function computeBubbleLayout(
       ? '4px'
       : bubble.regionType === 'sfx'
         ? '8px'
-        : '42%';
+        : '20%';
 
   return {
     topPercent: top,
