@@ -239,3 +239,10 @@
   - `src/utils/bubbleGeometry.ts`, `src/components/reader/BubbleOverlay.tsx`, `src/utils/exportTranslatedManga.ts`: Hỗ trợ tham số `fontScale` khi tính toán cỡ chữ khung thoại trên giao diện đọc và khi xuất file `.html` offline; điều chỉnh ngưỡng chữ tối thiểu theo `fontScale` để có thể thu nhỏ chữ mượt mà.
   - `src/components/reader/ReaderExtraTools.tsx`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/components/reader/MangaPageCard.tsx`, `src/App.tsx`: Thêm bộ nút **Cỡ chữ bản dịch** (`−` / `%` bấm để đặt lại `100%` / `+`, phạm vi `65%–130%`) trong bảng `Công cụ`.
 - **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 28: Stream Trực Tiếp Ảnh Qua Proxy (`handleImageProxy`)
+- **Mục tiêu**: Giảm thời gian chờ (TTFB) khi tải trang truyện qua `/api/image-proxy` trên Railway (region Singapore) bằng cách stream trực tiếp từng chunk từ nguồn ảnh về trình duyệt thay vì đợi tải toàn bộ ảnh vào RAM rồi mới trả về.
+- **Thay đổi**:
+  - `server/routes/proxyRoute.ts`: Tách `resolveImageRequestParams` dùng chung; nâng cấp `handleImageProxy` sang cơ chế stream trực tiếp (`Readable.fromWeb` + backpressure `pause`/`resume`), hỗ trợ hủy kết nối upstream khi client đóng sớm (`AbortController`), đồng thời vẫn gom cache RAM cho ảnh `<= 6 MB` để tái sử dụng với `fetchRemoteImageBuffer` khi dịch qua Gemini Vision.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
