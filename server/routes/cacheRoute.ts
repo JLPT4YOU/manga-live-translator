@@ -4,6 +4,7 @@ import {
   getSupabaseChapterWithPages,
   isSupabaseEnabled,
   listSupabaseChapters,
+  updateSupabaseChapterTitle,
   updateSupabaseReadingProgress,
   upsertSupabaseChapter,
   upsertSupabasePageTranslation,
@@ -127,6 +128,26 @@ export async function handleUpdateReadingProgress(req: Request, res: Response): 
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Lỗi cập nhật tiến độ đọc.';
+    res.status(500).json({ error: message });
+  }
+}
+
+export async function handleUpdateChapterTitle(req: Request, res: Response): Promise<void> {
+  try {
+    if (!isSupabaseEnabled()) {
+      res.json({ ok: false });
+      return;
+    }
+    const body = req.body as { sourceUrl?: string; title?: string };
+    const cleanTitle = typeof body.title === 'string' ? body.title.trim() : '';
+    if (!body.sourceUrl || !cleanTitle) {
+      res.status(400).json({ error: 'Thiếu sourceUrl hoặc tiêu đề hợp lệ.' });
+      return;
+    }
+    await updateSupabaseChapterTitle(body.sourceUrl.trim(), cleanTitle.slice(0, 120));
+    res.json({ ok: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Lỗi cập nhật tiêu đề chương.';
     res.status(500).json({ error: message });
   }
 }

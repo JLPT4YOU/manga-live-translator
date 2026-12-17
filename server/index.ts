@@ -11,6 +11,7 @@ import {
   handleListHistory,
   handleSaveChapterMeta,
   handleSaveTranslatedPage,
+  handleUpdateChapterTitle,
   handleUpdateReadingProgress,
 } from './routes/cacheRoute.ts';
 import { isSupabaseEnabled } from './utils/supabaseStore.ts';
@@ -58,6 +59,7 @@ async function bootstrap() {
   app.post('/api/cache/chapter', handleSaveChapterMeta);
   app.post('/api/cache/page', handleSaveTranslatedPage);
   app.patch('/api/cache/progress', handleUpdateReadingProgress);
+  app.patch('/api/cache/title', handleUpdateChapterTitle);
   app.delete('/api/cache/chapter', handleDeleteCachedChapter);
 
   if (!IS_PROD) {

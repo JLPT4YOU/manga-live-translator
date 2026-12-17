@@ -123,3 +123,119 @@
 - **Thay đổi**:
   - `src/components/reader/ResumePromptDialog.tsx`: Native `<dialog>` hỏi chọn **Đọc tiếp Trang X** hoặc **Đọc từ đầu (Trang 1)**.
   - `src/components/reader/MangaPageCard.tsx`, `src/components/reader/ReaderWorkspace.tsx`: Theo dõi trang ở giữa màn hình khi cuộn (`IntersectionObserver`) để lưu tiến độ và tự động cuộn mượt tới đúng trang khi chọn Đọc tiếp.
+
+## Giai đoạn 19: Tối Ưu Xưng Hô & Đồng Bộ Bộ Nhớ Mạch Truyện Khi AI Dịch
+- **Mục tiêu**: Khắc phục tình trạng AI dịch từng trang rời rạc bị trôi xưng hô giữa các trang/chương, đồng bộ đại từ nhân xưng và diễn biến cốt truyện xuyên suốt mạch truyện.
+- **Thay đổi**:
+  - `src/types/manga.types.ts`: Bổ sung `CharacterRelation`, `PageContextUpdate` và `StoryContextPayload` để lưu/truyền bộ nhớ ngữ cảnh giữa các trang.
+  - `server/utils/geminiVision.ts`, `server/routes/translateRoute.ts`: Nâng cấp `GEMINI_RESPONSE_SCHEMA` trả về thêm `contextUpdate` (`sceneSummary` + `characterRelations`) và truyền `=== BỘ NHỚ MẠCH TRUYỆN & XƯNG HÔ ===` (tên chương, sổ tay xưng hô, tóm tắt diễn biến, hội thoại liền trước) vào prompt dịch.
+  - `src/utils/storyContextTracker.ts`: Xây dựng bộ tổng hợp ngữ cảnh cuốn chiếu từ các trang trước (`buildStoryContextForPage`) và tự động lưu/khôi phục Sổ tay xưng hô theo bộ truyện (`mangaflow_series_glossary_v1`) qua `localStorage`.
+  - `src/hooks/useLazyTranslation.ts`, `src/App.tsx`: Triển khai cơ chế **Sequential Context Chaining** — các trang liền kề chờ trang trước dịch xong để kế thừa đúng xưng hô & hội thoại mới nhất, trong khi nhảy cóc trang vẫn dịch tức thì.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass (0 lỗi), kiểm thử logic `storyContextTracker` qua `npx tsx` pass.
+
+## Giai đoạn 20: Tuỳ Chọn Tải HTML Tới Trang Chỉ Định
+- **Mục tiêu**: Cho phép người dùng nhập số trang giới hạn khi xuất file `.html` offline (chỉ tải từ trang 1 tới trang mong muốn, bỏ qua các trang cuối không cần đọc).
+- **Thay đổi**:
+  - `src/components/reader/ReaderToolbar.tsx`: Thêm ô nhập `Tới tr.X` gắn liền với nút **Tải về (.html)** (để trống = tải toàn bộ chương).
+  - `src/components/reader/ReaderWorkspace.tsx`, `src/utils/exportTranslatedManga.ts`: Cắt danh sách trang `1..maxPage` và tự động gắn hậu tố `_tr1-X` vào tên file `.html` khi xuất một phần chương.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass (0 lỗi).
+
+## Giai đoạn 21: Khắc Phục Lỗi Mất CSS & Tái Thiết Kế Giao Diện Sáng Tối Giản (Anti-AI Design)
+- **Mục tiêu**: Sửa triệt để lỗi trống hoàn toàn `src/styles/index.css` do phiên trước bị ngắt giữa chừng, loại bỏ phong cách "AI SaaS" rườm rà (khẩu hiệu quảng cáo, 3 thẻ giới thiệu, icon Sparkles/Wand, hiệu ứng tia quét, nhiều tầng thanh công cụ chồng chéo trên di động) sang giao diện công cụ đọc truyện sáng sủa, gọn gàng, thực dụng trên mọi thiết bị.
+- **Thay đổi**:
+  - `index.html`, `src/styles/index.css`: Khôi phục `@import "tailwindcss";`, bảng màu sáng trung tính (`zinc-100` nền giấy, `white` bề mặt, `blue-600` điểm nhấn duy nhất), chống tự zoom trên iOS (`16px`), hỗ trợ `prefers-reduced-motion` và chuẩn `<dialog>` modal.
+  - `src/components/layout/HeaderBar.tsx`, `src/components/hero/HeroLauncher.tsx`, `src/components/hero/HistoryList.tsx`: Gộp thanh Header 1 dòng gọn gàng (ẩn ô đổi link trên mobile sau nút bấm để không đội chiều cao), biến trang chủ thành khung dán link công cụ trực diện kèm danh sách Lịch sử dạng bảng phân dòng dễ chạm.
+  - `src/hooks/useReaderNavigation.ts`, `src/components/reader/ReaderWorkspace.tsx`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderExtraTools.tsx`, `src/components/reader/PagedNavigator.tsx`, `src/components/reader/MangaPageCard.tsx`: Tách hook điều hướng để mọi file `< 290` dòng; đưa các công cụ phụ (Phông chữ, Nhảy trang, Quét lại, Tải `.html` offline) vào ngăn thu gọn `<details>` giúp màn hình đọc trên điện thoại thoáng sạch.
+  - `src/components/settings/SettingsDialog.tsx`, `src/components/reader/BubbleEditorModal.tsx`, `src/components/reader/ResumePromptDialog.tsx`, `src/utils/exportTranslatedManga.ts`: Đồng bộ kiểu dáng hộp thoại sáng phẳng, sửa các class hover bị lỗi và cập nhật giao diện sáng cho file `.html` xuất offline.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi, toàn bộ component dưới 290 dòng.
+
+## Giai đoạn 22: Tạo Tiêu Đề Truyện Tự Động Từ Link Nguồn
+- **Mục tiêu**: Tự động phân tích slug tên truyện và số chương trực tiếp từ đường dẫn (`sourceUrl`) thay vì dùng tiêu đề web thô hoặc tên chung chung.
+- **Thay đổi**:
+  - `src/utils/smartTitle.ts`: Bổ sung `extractTitleFromUrl` để tách tên truyện và số chương từ path/query của link truyện (bỏ qua tên file ảnh trang, UUID/hash và các segment điều hướng chung), giữ fallback về tiêu đề API (như MangaDex) hoặc demo khi link chỉ chứa ID.
+  - `src/utils/chapterCacheDb.ts`: Chuẩn hóa lại `meta.title` bằng `formatSmartChapterTitle` khi đọc dữ liệu lịch sử/chương đã lưu từ Supabase và IndexedDB.
+  - `server/utils/supabaseStore.ts`, `server/routes/cacheRoute.ts`, `server/index.ts`: Bổ sung `PATCH /api/cache/title` để cập nhật tiêu đề chương trên Supabase.
+  - `src/utils/chapterCacheDb.ts`, `src/App.tsx`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/components/hero/HeroLauncher.tsx`, `src/components/hero/HistoryList.tsx`: Thêm chỉnh sửa tiêu đề trực tiếp (inline edit) ở cả thanh đọc truyện và danh sách lịch sử, lưu đồng bộ vào IndexedDB & Supabase và giữ nguyên tiêu đề đã sửa.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi; kiểm tra đầu ra `formatSmartChapterTitle` với nhiều dạng URL truyện và MangaDex UUID đạt kết quả đúng.
+
+## Giai đoạn 23: Điều Hướng URL Theo Dấu `/` & Hỗ Trợ Quay Lại / Tiến Tới Trình Duyệt
+- **Mục tiêu**: Hiển thị đường dẫn động theo cấu trúc `/` (`/demo/trang-1`, `/read/<slug>/trang-1?url=...`, `/`) để người dùng có thể bấm nút Quay lại / Tiến tới của trình duyệt hoặc tải lại đúng chương và trang đang đọc.
+- **Thay đổi**:
+  - `src/utils/chapterRouter.ts`: Bổ sung `slugifyTitle`, `buildChapterPath`, `parseLocationRoute` và `pushAppRoute` để đồng bộ đường dẫn URL nhiều phân đoạn `/`.
+  - `src/hooks/useChapterLoader.ts`, `src/hooks/useReaderNavigation.ts`, `src/components/reader/ReaderWorkspace.tsx`: Hỗ trợ `initialPageIndex`, `externalPageRequest` và `onPageRouteChange` để đồng bộ trạng thái lật trang hai chiều với History API.
+  - `src/App.tsx`: Khởi tạo route khi mở link trực tiếp/F5, cập nhật URL khi mở chương hoặc lật trang, lắng nghe sự kiện `popstate` (Back/Forward) và đồng bộ `document.title`.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 27: Giữ Đúng Vị Trí Trang Khi Chuyển Chế Độ Đọc & Tải Thông Minh Từ Điểm Lịch Sử
+- **Mục tiêu**: Khắc phục lỗi chuyển từ chế độ `Từng trang` (click lật) sang `Cuộn dọc` bị nhảy về trang 1, đồng thời ngăn việc tự động dịch/tải lại từ trang 1 đến trang đang dừng khi mở lại từ lịch sử bị mất cache; chỉ dịch từ trang lịch sử trở đi và tự động tải các trang trước đó theo nhu cầu khi người dùng click lùi hoặc cuộn lên.
+- **Thay đổi**:
+  - `src/hooks/useReaderNavigation.ts`: Tự động giữ nguyên `safeIndex` hai chiều khi chuyển đổi giữa `paged` và `scroll`; nhảy thẳng (`behavior: 'auto'`) tới đúng `#manga-page-<idx>` kèm cờ `isJumping` tránh kích hoạt `IntersectionObserver` các trang trung gian; theo dõi hướng cuộn (`userScrolledUpRef`) và mốc neo `scrollAnchorIndexRef` để chỉ dịch trang trước mốc lịch sử khi người dùng thực sự cuộn lên hoặc click lùi trang.
+  - `src/components/reader/ReaderWorkspace.tsx`, `src/components/reader/MangaPageCard.tsx`: Tạm khoá auto-load khi hộp thoại tiếp tục đọc đang mở hoặc đang nhảy trang, giữ chiều cao tối thiểu (`min-h-[360px]`) cho ảnh chưa tải ở chế độ cuộn, và dùng `loading="lazy"` cho trang đầu khi đang khôi phục ở trang sau.
+  - `src/App.tsx`: Dùng `window.scrollTo({ top: 0, behavior: 'instant' })` khi tải chương mới để không xung đột với thao tác nhảy tới trang lịch sử.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 24: Hỗ Trợ Dark Mode Toàn Trang (Theo Hệ Thống & Tuỳ Chọn Thủ Công)
+- **Mục tiêu**: Bổ sung chế độ giao diện tối (Dark Mode) tự động theo tuỳ chọn hệ thống, chống nháy sáng khi tải trang (FOUC), và cho phép người dùng chuyển đổi thủ công giữa Hệ thống / Sáng / Tối.
+- **Thay đổi**:
+  - `index.html`, `src/styles/index.css`: Khai báo `<meta name="color-scheme" content="light dark" />`, inline script đồng bộ `localStorage` trước khi render, cấu hình `@custom-variant dark` cho Tailwind CSS v4 gắn với `meta[name="color-scheme"]` và `prefers-color-scheme`, cùng biến CSS `light-dark()` (có fallback).
+  - `src/hooks/useColorScheme.ts`: Hook quản lý trạng thái `system` / `light` / `dark`, lắng nghe thay đổi `matchMedia` và đồng bộ `storage` giữa các tab.
+  - `src/components/layout/HeaderBar.tsx`, `src/components/settings/SettingsDialog.tsx`, `src/App.tsx`: Thêm nút chuyển nhanh Sáng/Tối trên thanh Header và bộ chọn 3 trạng thái (`Hệ thống`, `Sáng`, `Tối`) trong hộp thoại Cài đặt.
+  - `src/components/hero/HeroLauncher.tsx`, `src/components/hero/HistoryList.tsx`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderExtraTools.tsx`, `src/components/reader/PagedNavigator.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/components/reader/MangaPageCard.tsx`, `src/components/reader/BubbleEditorModal.tsx`, `src/components/reader/ResumePromptDialog.tsx`: Bổ sung bảng màu `dark:*` đồng bộ trên toàn bộ giao diện và các hộp thoại.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 27: Giữ Đúng Vị Trí Trang Khi Chuyển Chế Độ Đọc & Tải Thông Minh Từ Điểm Lịch Sử
+- **Mục tiêu**: Khắc phục lỗi chuyển từ chế độ `Từng trang` (click lật) sang `Cuộn dọc` bị nhảy về trang 1, đồng thời ngăn việc tự động dịch/tải lại từ trang 1 đến trang đang dừng khi mở lại từ lịch sử bị mất cache; chỉ dịch từ trang lịch sử trở đi và tự động tải các trang trước đó theo nhu cầu khi người dùng click lùi hoặc cuộn lên.
+- **Thay đổi**:
+  - `src/hooks/useReaderNavigation.ts`: Tự động giữ nguyên `safeIndex` hai chiều khi chuyển đổi giữa `paged` và `scroll`; nhảy thẳng (`behavior: 'auto'`) tới đúng `#manga-page-<idx>` kèm cờ `isJumping` tránh kích hoạt `IntersectionObserver` các trang trung gian; theo dõi hướng cuộn (`userScrolledUpRef`) và mốc neo `scrollAnchorIndexRef` để chỉ dịch trang trước mốc lịch sử khi người dùng thực sự cuộn lên hoặc click lùi trang.
+  - `src/components/reader/ReaderWorkspace.tsx`, `src/components/reader/MangaPageCard.tsx`: Tạm khoá auto-load khi hộp thoại tiếp tục đọc đang mở hoặc đang nhảy trang, giữ chiều cao tối thiểu (`min-h-[360px]`) cho ảnh chưa tải ở chế độ cuộn, và dùng `loading="lazy"` cho trang đầu khi đang khôi phục ở trang sau.
+  - `src/App.tsx`: Dùng `window.scrollTo({ top: 0, behavior: 'instant' })` khi tải chương mới để không xung đột với thao tác nhảy tới trang lịch sử.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 25: Gom Gọn Header & Thanh Công Cụ Đọc Truyện Thành Một Thanh Sticky Duy Nhất
+- **Mục tiêu**: Khắc phục tình trạng thanh công cụ bị trôi mất khi cuộn ở chế độ Cuộn dọc và gom gọn Header + thanh điều khiển chương thành một thanh sticky mỏng, tiết kiệm diện tích.
+- **Thay đổi**:
+  - `src/components/layout/HeaderBar.tsx`: Giảm chiều cao thanh trên (`h-12`), hỗ trợ nhận thanh điều khiển chương làm `children` ngay bên trong `<header className="sticky top-0 z-40 ...">`.
+  - `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderExtraTools.tsx`: Gom gọn tiêu đề chương, bộ đếm tiến độ, nút chuyển `Từng trang` / `Cuộn dọc`, `Dịch hết` và thanh tiến độ `h-0.5` vào dải công cụ dính; chuyển nhóm công cụ mở rộng (phông chữ, nhảy trang, quét lại ảnh, tải `.html`, và chọn chế độ hiển thị trên mobile) thành popover gọn có hỗ trợ đóng bằng `Esc` / click ngoài.
+  - `src/components/reader/ReaderWorkspace.tsx`, `src/App.tsx`, `src/components/reader/MangaPageCard.tsx`: Kết nối `HeaderBar` + `ReaderToolbar` thống nhất, tách cảnh báo demo/lỗi ra phần đầu `<main>` và tăng `scroll-mt-24` để nhảy trang ở chế độ cuộn không bị che khuất dưới header.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 27: Giữ Đúng Vị Trí Trang Khi Chuyển Chế Độ Đọc & Tải Thông Minh Từ Điểm Lịch Sử
+- **Mục tiêu**: Khắc phục lỗi chuyển từ chế độ `Từng trang` (click lật) sang `Cuộn dọc` bị nhảy về trang 1, đồng thời ngăn việc tự động dịch/tải lại từ trang 1 đến trang đang dừng khi mở lại từ lịch sử bị mất cache; chỉ dịch từ trang lịch sử trở đi và tự động tải các trang trước đó theo nhu cầu khi người dùng click lùi hoặc cuộn lên.
+- **Thay đổi**:
+  - `src/hooks/useReaderNavigation.ts`: Tự động giữ nguyên `safeIndex` hai chiều khi chuyển đổi giữa `paged` và `scroll`; nhảy thẳng (`behavior: 'auto'`) tới đúng `#manga-page-<idx>` kèm cờ `isJumping` tránh kích hoạt `IntersectionObserver` các trang trung gian; theo dõi hướng cuộn (`userScrolledUpRef`) và mốc neo `scrollAnchorIndexRef` để chỉ dịch trang trước mốc lịch sử khi người dùng thực sự cuộn lên hoặc click lùi trang.
+  - `src/components/reader/ReaderWorkspace.tsx`, `src/components/reader/MangaPageCard.tsx`: Tạm khoá auto-load khi hộp thoại tiếp tục đọc đang mở hoặc đang nhảy trang, giữ chiều cao tối thiểu (`min-h-[360px]`) cho ảnh chưa tải ở chế độ cuộn, và dùng `loading="lazy"` cho trang đầu khi đang khôi phục ở trang sau.
+  - `src/App.tsx`: Dùng `window.scrollTo({ top: 0, behavior: 'instant' })` khi tải chương mới để không xung đột với thao tác nhảy tới trang lịch sử.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 26: Tối Ưu Toàn Bộ Header & Công Cụ Đọc Truyện Gọn Trên Đúng 1 Hàng Duy Nhất (Desktop & Mobile)
+- **Mục tiêu**: Đưa toàn bộ Header và công cụ đọc chương lên **1 hàng sticky duy nhất (`h-12`)** mà không bỏ bớt bất kỳ tính năng nào, đồng thời tối ưu trải nghiệm chạm trên Mobile.
+- **Thay đổi**:
+  - `src/components/layout/HeaderBar.tsx`: Rút gọn thành 1 hàng sticky `h-12` (Logo thu gọn icon khi đang đọc, nút `Link2` mở nhanh thanh dán URL khi cần, `Toàn màn hình`, `Sáng/Tối`, `Cài đặt` + thanh tiến độ `h-0.5` sát mép dưới).
+  - `src/components/reader/ReaderToolbar.tsx`: Đặt tên chương (kèm sửa nhanh + badge tiến độ `X/Y`), bộ chuyển `Bản dịch` / `Bản gốc` / `Song song` (`lg:`), nút chuyển `Từng trang` / `Cuộn dọc` (1 chạm trên mobile, segmented trên desktop), `Giữ xem gốc`, `Dịch hết` và nút `Công cụ` trên cùng một hàng.
+  - `src/components/reader/ReaderExtraTools.tsx`: Nâng cấp popover `Công cụ` (`fixed inset-x-2 top-13` trên mobile để không tràn mép) hiển thị đầy đủ tên chương + thống kê (`%`, `Đã lưu sẵn`, `tok`), phông chữ, nhảy trang, quét lại ảnh, tải `.html`, kèm nhóm chuyển chế độ hiển thị / kiểu đọc / toàn màn hình / sáng-tối cho màn hình nhỏ.
+  - `src/components/reader/ReaderWorkspace.tsx`, `src/App.tsx`: Kết nối đầy đủ props cho bố cục 1 hàng thống nhất.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 27: Giữ Đúng Vị Trí Trang Khi Chuyển Chế Độ Đọc & Tải Thông Minh Từ Điểm Lịch Sử
+- **Mục tiêu**: Khắc phục lỗi chuyển từ chế độ `Từng trang` (click lật) sang `Cuộn dọc` bị nhảy về trang 1, đồng thời ngăn việc tự động dịch/tải lại từ trang 1 đến trang đang dừng khi mở lại từ lịch sử bị mất cache; chỉ dịch từ trang lịch sử trở đi và tự động tải các trang trước đó theo nhu cầu khi người dùng click lùi hoặc cuộn lên.
+- **Thay đổi**:
+  - `src/hooks/useReaderNavigation.ts`: Tự động giữ nguyên `safeIndex` hai chiều khi chuyển đổi giữa `paged` và `scroll`; nhảy thẳng (`behavior: 'auto'`) tới đúng `#manga-page-<idx>` kèm cờ `isJumping` tránh kích hoạt `IntersectionObserver` các trang trung gian; theo dõi hướng cuộn (`userScrolledUpRef`) và mốc neo `scrollAnchorIndexRef` để chỉ dịch trang trước mốc lịch sử khi người dùng thực sự cuộn lên hoặc click lùi trang.
+  - `src/components/reader/ReaderWorkspace.tsx`, `src/components/reader/MangaPageCard.tsx`: Tạm khoá auto-load khi hộp thoại tiếp tục đọc đang mở hoặc đang nhảy trang, giữ chiều cao tối thiểu (`min-h-[360px]`) cho ảnh chưa tải ở chế độ cuộn, và dùng `loading="lazy"` cho trang đầu khi đang khôi phục ở trang sau.
+  - `src/App.tsx`: Dùng `window.scrollTo({ top: 0, behavior: 'instant' })` khi tải chương mới để không xung đột với thao tác nhảy tới trang lịch sử.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 27: Nút Chỉnh Cỡ Chữ Bản Dịch & Đặt Mặc Định Phông Viết Tay
+- **Mục tiêu**: Cho phép người dùng giảm/tăng kích thước chữ bản dịch toàn chương theo ý muốn và đặt phông viết tay (`manga-hand`) làm mặc định.
+- **Thay đổi**:
+  - `src/types/manga.types.ts`, `src/hooks/useTranslatorSettings.ts`: Thêm `fontScale` (mặc định `1`) vào `TranslatorSettings` và chuyển `DEFAULT_SETTINGS.fontStyle` sang `'manga-hand'`.
+  - `src/utils/bubbleGeometry.ts`, `src/components/reader/BubbleOverlay.tsx`, `src/utils/exportTranslatedManga.ts`: Hỗ trợ tham số `fontScale` khi tính toán cỡ chữ khung thoại trên giao diện đọc và khi xuất file `.html` offline; điều chỉnh ngưỡng chữ tối thiểu theo `fontScale` để có thể thu nhỏ chữ mượt mà.
+  - `src/components/reader/ReaderExtraTools.tsx`, `src/components/reader/ReaderToolbar.tsx`, `src/components/reader/ReaderWorkspace.tsx`, `src/components/reader/MangaPageCard.tsx`, `src/App.tsx`: Thêm bộ nút **Cỡ chữ bản dịch** (`−` / `%` bấm để đặt lại `100%` / `+`, phạm vi `65%–130%`) trong bảng `Công cụ`.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.

@@ -17,15 +17,18 @@ export function PagedNavigator({
   onGoToPage,
 }: PagedNavigatorProps) {
   return (
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-white/10 bg-[#12141E]/75 px-2 py-1.5 sm:mb-3 sm:gap-2 sm:px-3 sm:py-2">
+    <nav
+      aria-label="Điều hướng trang truyện"
+      className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-2xs sm:mb-3 sm:px-2.5 dark:border-zinc-800 dark:bg-zinc-900"
+    >
       <button
         type="button"
         disabled={!canGoPrev}
         onClick={() => onGoToPage(currentIndex - 1)}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35 sm:px-3 sm:py-1.5 sm:text-xs"
+        className="inline-flex h-9 min-w-20 cursor-pointer items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
       >
-        <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-        <span className="hidden xs:inline sm:inline">Trước</span>
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        <span>Trước</span>
       </button>
 
       <div className="flex items-center gap-2">
@@ -33,28 +36,25 @@ export function PagedNavigator({
           value={currentIndex}
           onChange={(e) => onGoToPage(Number(e.target.value))}
           aria-label="Chọn trang muốn đọc"
-          className="cursor-pointer rounded-lg border border-white/12 bg-[#0A0B10] px-2 py-1 text-[11px] font-bold text-amber-300 focus:border-amber-400 focus:outline-none sm:px-3 sm:py-1.5 sm:text-xs"
+          className="h-9 cursor-pointer rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-900 transition-colors hover:border-zinc-300 focus:border-blue-600 focus:outline-none sm:px-3 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-zinc-600 dark:focus:border-blue-500"
         >
           {pages.map((p, idx) => (
             <option key={p.id} value={idx}>
-              Trang {idx + 1} / {pages.length} {p.status === 'done' ? '✓' : ''}
+              Trang {idx + 1} / {pages.length} {p.status === 'done' ? '• Đã dịch' : ''}
             </option>
           ))}
         </select>
-        <span className="hidden text-[11px] text-slate-400 md:inline">
-          Click nửa trái/phải ảnh hoặc phím ← / → để chuyển
-        </span>
       </div>
 
       <button
         type="button"
         disabled={!canGoNext}
         onClick={() => onGoToPage(currentIndex + 1)}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35 sm:px-3 sm:py-1.5 sm:text-xs"
+        className="inline-flex h-9 min-w-20 cursor-pointer items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
       >
-        <span className="hidden xs:inline sm:inline">Sau</span>
-        <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+        <span>Sau</span>
+        <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </button>
-    </div>
+    </nav>
   );
 }

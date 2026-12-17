@@ -1,17 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MangaPageItem, SpeechBubble, TranslatorSettings } from '../types/manga.types.ts';
+import type {
+  ChapterMeta,
+  MangaPageItem,
+  PageContextUpdate,
+  SpeechBubble,
+  StoryContextPayload,
+  TranslatorSettings,
+} from '../types/manga.types.ts';
+import {
+  buildStoryContextForPage,
+  extractSeriesKey,
+  loadSeriesGlossary,
+  saveSeriesGlossary,
+} from '../utils/storyContextTracker.ts';
 
 const MAX_CONCURRENT_TRANSLATIONS = 3;
 const SMART_LOOKAHEAD_PAGES = 5;
 const PREFETCH_DEBOUNCE_MS = 120;
 
-export function useLazyTranslation(settings: TranslatorSettings, hasActiveApiKey: boolean) {
+export function useLazyTranslation(
+  settings: TranslatorSettings,
+  hasActiveApiKey: boolean,
+  chapterMeta: ChapterMeta | null
+) {
   const [pages, setPages] = useState<MangaPageItem[]>([]);
   const activeCountRef = useRef(0);
   const queueRef = useRef<number[]>([]);
   const pagesRef = useRef<MangaPageItem[]>([]);
   const settingsRef = useRef(settings);
   const hasKeyRef = useRef(hasActiveApiKey);
+  const chapterMetaRef = useRef<ChapterMeta | null>(chapterMeta);
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -22,6 +40,10 @@ export function useLazyTranslation(settings: TranslatorSettings, hasActiveApiKey
     settingsRef.current = settings;
     hasKeyRef.current = hasActiveApiKey;
   }, [settings, hasActiveApiKey]);
+
+  useEffect(() => {
+    chapterMetaRef.current = chapterMeta;
+  }, [chapterMeta]);
 
   const clearPrefetchTimer = () => {
     if (prefetchTimerRef.current) {
@@ -41,6 +63,8 @@ export function useLazyTranslation(settings: TranslatorSettings, hasActiveApiKey
   }, []);
 
   const processNextInQueue = useCallback(() => {
+    const deferred: number[] = [];
+
     while (
       activeCountRef.current < MAX_CONCURRENT_TRANSLATIONS &&
       queueRef.current.length > 0
@@ -53,33 +77,60 @@ export function useLazyTranslation(settings: TranslatorSettings, hasActiveApiKey
         continue;
       }
 
+      // Sequential context chaining: if the immediately preceding page is actively
+      // queued or translating, wait for it to finish so this page inherits its pronouns & plot.
+      const prevPage = nextIndex > 0 ? pagesRef.current[nextIndex - 1] : undefined;
+      if (prevPage && (prevPage.status === 'translating' || prevPage.status === 'queued')) {
+        deferred.push(nextIndex);
+        continue;
+      }
+
       activeCountRef.current += 1;
-      setPages((prev) =>
-        prev.map((p, i) =>
-          i === nextIndex ? { ...p, status: 'translating', errorMessage: undefined } : p
-        )
+      const markedTranslating = pagesRef.current.map((p, i) =>
+        i === nextIndex ? { ...p, status: 'translating' as const, errorMessage: undefined } : p
+      );
+      pagesRef.current = markedTranslating;
+      setPages(markedTranslating);
+
+      const meta = chapterMetaRef.current;
+      const seriesKey = extractSeriesKey(meta?.title);
+      const seriesGlossary = loadSeriesGlossary(seriesKey);
+      const storyContext = buildStoryContextForPage(
+        pagesRef.current,
+        nextIndex,
+        meta,
+        seriesGlossary
       );
 
-      runSinglePageTranslation(targetPage, settingsRef.current, hasKeyRef.current)
-        .then(({ bubbles, usedModel, tokensUsed }) => {
-          setPages((prev) =>
-            prev.map((p, i) =>
-              i === nextIndex ? { ...p, status: 'done', bubbles, usedModel, tokensUsed } : p
-            )
+      runSinglePageTranslation(targetPage, settingsRef.current, hasKeyRef.current, storyContext)
+        .then(({ bubbles, usedModel, tokensUsed, contextUpdate }) => {
+          if (seriesKey && contextUpdate?.characterRelations?.length) {
+            saveSeriesGlossary(seriesKey, contextUpdate.characterRelations);
+          }
+          const updated = pagesRef.current.map((p, i) =>
+            i === nextIndex
+              ? { ...p, status: 'done' as const, bubbles, usedModel, tokensUsed, contextUpdate }
+              : p
           );
+          pagesRef.current = updated;
+          setPages(updated);
         })
         .catch((err: unknown) => {
           const msg = err instanceof Error ? err.message : 'Lỗi khi dịch trang này.';
-          setPages((prev) =>
-            prev.map((p, i) =>
-              i === nextIndex ? { ...p, status: 'error', errorMessage: msg } : p
-            )
+          const updated = pagesRef.current.map((p, i) =>
+            i === nextIndex ? { ...p, status: 'error' as const, errorMessage: msg } : p
           );
+          pagesRef.current = updated;
+          setPages(updated);
         })
         .finally(() => {
           activeCountRef.current = Math.max(0, activeCountRef.current - 1);
           processNextInQueue();
         });
+    }
+
+    if (deferred.length > 0) {
+      queueRef.current = [...deferred, ...queueRef.current];
     }
   }, []);
 
@@ -206,8 +257,14 @@ export function useLazyTranslation(settings: TranslatorSettings, hasActiveApiKey
 async function runSinglePageTranslation(
   page: MangaPageItem,
   currentSettings: TranslatorSettings,
-  hasActiveKey: boolean
-): Promise<{ bubbles: SpeechBubble[]; usedModel?: string; tokensUsed?: number }> {
+  hasActiveKey: boolean,
+  storyContext: StoryContextPayload
+): Promise<{
+  bubbles: SpeechBubble[];
+  usedModel?: string;
+  tokensUsed?: number;
+  contextUpdate?: PageContextUpdate;
+}> {
   if (page.isDemo && !hasActiveKey && page.demoFallbackBubbles) {
     await new Promise((resolve) => setTimeout(resolve, 650));
     return { bubbles: page.demoFallbackBubbles };
@@ -226,6 +283,7 @@ async function runSinglePageTranslation(
       sourceLanguage: currentSettings.sourceLanguage,
       includeSfx: currentSettings.includeSfx,
       contextHint: currentSettings.contextHint,
+      storyContext,
     }),
   });
 
@@ -233,6 +291,7 @@ async function runSinglePageTranslation(
     bubbles?: SpeechBubble[];
     usedModel?: string;
     tokensUsed?: number;
+    contextUpdate?: PageContextUpdate;
     error?: string;
   };
   if (!response.ok || data.error) {
@@ -243,5 +302,6 @@ async function runSinglePageTranslation(
     bubbles: data.bubbles || [],
     usedModel: data.usedModel,
     tokensUsed: data.tokensUsed,
+    contextUpdate: data.contextUpdate,
   };
 }

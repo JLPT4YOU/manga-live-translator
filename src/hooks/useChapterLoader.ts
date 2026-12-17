@@ -14,13 +14,28 @@ interface ExtractApiResponse {
   error?: string;
 }
 
+export interface ChapterLoadOptions {
+  skipHistoryPush?: boolean;
+  initialPageIndex?: number;
+}
+
 export function useChapterLoader(
-  onPagesLoaded: (pages: MangaPageItem[], meta: ChapterMeta, restoredFromCache?: boolean) => void
+  onPagesLoaded: (
+    pages: MangaPageItem[],
+    meta: ChapterMeta,
+    restoredFromCache?: boolean,
+    options?: ChapterLoadOptions
+  ) => void
 ) {
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
 
-  const loadFromUrl = async (rawUrl: string, webpOnly = true, forceRefresh = false) => {
+  const loadFromUrl = async (
+    rawUrl: string,
+    webpOnly = true,
+    forceRefresh = false,
+    options?: ChapterLoadOptions
+  ) => {
     const trimmed = rawUrl.trim();
     if (!trimmed) {
       setExtractError('Vui lòng dán đường dẫn chương truyện cần dịch.');
@@ -33,7 +48,7 @@ export function useChapterLoader(
     try {
       const existingCached = await getCachedChapter(trimmed);
       if (!forceRefresh && existingCached && existingCached.pages.length > 0) {
-        onPagesLoaded(existingCached.pages, existingCached.meta, true);
+        onPagesLoaded(existingCached.pages, existingCached.meta, true, options);
         return;
       }
 
@@ -80,7 +95,8 @@ export function useChapterLoader(
           strategy: data.strategy,
           filteredWebpCount: data.filteredWebpCount,
         },
-        false
+        false,
+        options
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Lỗi không xác định khi tải chương truyện.';
@@ -90,26 +106,26 @@ export function useChapterLoader(
     }
   };
 
-  const openFromCacheRecord = async (record: CachedChapterRecord) => {
+  const openFromCacheRecord = async (record: CachedChapterRecord, options?: ChapterLoadOptions) => {
     setExtractError(null);
     if (record.pages.length > 0) {
-      onPagesLoaded(record.pages, record.meta, true);
+      onPagesLoaded(record.pages, record.meta, true, options);
       return;
     }
     setIsExtracting(true);
     try {
       const full = await getCachedChapter(record.sourceUrl);
       if (full && full.pages.length > 0) {
-        onPagesLoaded(full.pages, full.meta, true);
+        onPagesLoaded(full.pages, full.meta, true, options);
       } else {
-        await loadFromUrl(record.sourceUrl, true, true);
+        await loadFromUrl(record.sourceUrl, true, true, options);
       }
     } finally {
       setIsExtracting(false);
     }
   };
 
-  const loadDemoChapter = () => {
+  const loadDemoChapter = (options?: ChapterLoadOptions) => {
     setExtractError(null);
     const demoPages = createBuiltInDemoPages();
     onPagesLoaded(
@@ -121,7 +137,8 @@ export function useChapterLoader(
         strategy: 'built-in-demo',
         isDemo: true,
       },
-      false
+      false,
+      options
     );
   };
 

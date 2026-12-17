@@ -150,6 +150,21 @@ export async function updateSupabaseReadingProgress(
   });
 }
 
+export async function updateSupabaseChapterTitle(
+  sourceUrl: string,
+  title: string
+): Promise<void> {
+  if (!isSupabaseEnabled()) return;
+  const encoded = encodeURIComponent(sourceUrl);
+  await sbFetch(`mangaflow_chapters?source_url=eq.${encoded}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      title: title.trim(),
+      updated_at: new Date().toISOString(),
+    }),
+  });
+}
+
 export async function deleteSupabaseChapter(sourceUrl: string): Promise<void> {
   if (!isSupabaseEnabled()) return;
   const encoded = encodeURIComponent(sourceUrl);

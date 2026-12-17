@@ -36,7 +36,8 @@ function wrapCanvasText(
 
 async function renderPageToJpegDataUrl(
   page: MangaPageItem,
-  fontStyle: MangaFontStyle
+  fontStyle: MangaFontStyle,
+  fontScale = 1
 ): Promise<string> {
   const img = await loadCrossOriginImage(page.displayUrl);
   const maxWidth = 1200;
@@ -56,7 +57,7 @@ async function renderPageToJpegDataUrl(
 
   for (const bubble of page.bubbles) {
     if (bubble.hidden) continue;
-    const layout = computeBubbleLayout(bubble, w, h);
+    const layout = computeBubbleLayout(bubble, w, h, fontScale);
     const bx = (layout.leftPercent / 100) * w;
     const by = (layout.topPercent / 100) * h;
     const bw = (layout.widthPercent / 100) * w;
@@ -122,12 +123,14 @@ export async function exportChapterAsOfflineHtml(
   title: string,
   pages: MangaPageItem[],
   fontStyle: MangaFontStyle,
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (done: number, total: number) => void,
+  fileSuffix = '',
+  fontScale = 1
 ): Promise<void> {
   const renderedDataUrls: string[] = [];
 
   for (let i = 0; i < pages.length; i += 1) {
-    const dataUrl = await renderPageToJpegDataUrl(pages[i], fontStyle);
+    const dataUrl = await renderPageToJpegDataUrl(pages[i], fontStyle, fontScale);
     renderedDataUrls.push(dataUrl);
     onProgress?.(i + 1, pages.length);
   }
@@ -147,13 +150,13 @@ export async function exportChapterAsOfflineHtml(
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>${safeTitle} — MangaFlow Offline</title>
 <style>
-  body { margin: 0; background: #0a0b10; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
-  header { position: sticky; top: 0; background: rgba(10,11,16,.9); backdrop-filter: blur(8px); padding: 14px 20px; border-bottom: 1px solid rgba(255,255,255,.1); text-align: center; }
-  h1 { margin: 0; font-size: 16px; color: #fbbf24; }
-  main { max-width: 820px; margin: 20px auto 60px; padding: 0 12px; display: flex; flex-direction: column; gap: 24px; }
+  body { margin: 0; background: #f4f4f5; color: #18181b; font-family: system-ui, -apple-system, sans-serif; }
+  header { position: sticky; top: 0; background: rgba(255,255,255,.95); backdrop-filter: blur(6px); padding: 12px 20px; border-bottom: 1px solid #e4e4e7; text-align: center; }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; color: #18181b; }
+  main { max-width: 800px; margin: 16px auto 56px; padding: 0 12px; display: flex; flex-direction: column; gap: 20px; }
   figure { margin: 0; }
-  figcaption { font-size: 12px; color: #94a3b8; margin-bottom: 6px; text-align: center; }
-  img { width: 100%; height: auto; display: block; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  figcaption { font-size: 12px; color: #71717a; margin-bottom: 6px; text-align: center; }
+  img { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid #e4e4e7; background: #fff; }
 </style>
 </head>
 <body>
@@ -166,7 +169,7 @@ export async function exportChapterAsOfflineHtml(
   const blobUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = blobUrl;
-  a.download = `${toSafeFileName(title)}.html`;
+  a.download = `${toSafeFileName(title)}${fileSuffix}.html`;
   document.body.appendChild(a);
   a.click();
   a.remove();

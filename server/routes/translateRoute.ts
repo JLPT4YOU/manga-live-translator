@@ -1,6 +1,9 @@
 import type { Request, Response } from 'express';
 import { fetchRemoteImageBuffer } from './proxyRoute.ts';
-import { translateMangaPageWithGemini } from '../utils/geminiVision.ts';
+import {
+  translateMangaPageWithGemini,
+  type StoryContextInput,
+} from '../utils/geminiVision.ts';
 
 interface TranslateRequestBody {
   imageUrl?: string;
@@ -11,6 +14,7 @@ interface TranslateRequestBody {
   sourceLanguage?: string;
   includeSfx?: boolean;
   contextHint?: string;
+  storyContext?: StoryContextInput;
 }
 
 function collectApiKeys(userKey?: string): string[] {
@@ -72,6 +76,7 @@ export async function handleTranslatePage(req: Request, res: Response): Promise<
       sourceLanguage: body.sourceLanguage || 'auto',
       includeSfx: Boolean(body.includeSfx),
       contextHint: body.contextHint,
+      storyContext: body.storyContext,
     });
 
     res.json(result);

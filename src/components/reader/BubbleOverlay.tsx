@@ -7,6 +7,7 @@ interface BubbleOverlayProps {
   renderedWidth: number;
   renderedHeight: number;
   fontStyle: MangaFontStyle;
+  fontScale?: number;
   onSelectBubble: (bubble: SpeechBubble) => void;
 }
 
@@ -15,10 +16,11 @@ export function BubbleOverlay({
   renderedWidth,
   renderedHeight,
   fontStyle,
+  fontScale = 1,
   onSelectBubble,
 }: BubbleOverlayProps) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const layout = computeBubbleLayout(bubble, renderedWidth, renderedHeight);
+  const layout = computeBubbleLayout(bubble, renderedWidth, renderedHeight, fontScale);
   const [fittedFontPx, setFittedFontPx] = useState(layout.fontSizePx);
 
   // Measure actual rendered text box in DOM and shrink only if text overflows, never clipping words
@@ -29,7 +31,7 @@ export function BubbleOverlay({
     let currentSize = layout.fontSizePx;
     el.style.fontSize = `${currentSize}px`;
 
-    const minReadable = 8.5;
+    const minReadable = Math.max(6, Number((8.5 * fontScale).toFixed(1)));
     let guard = 0;
     while (
       guard < 18 &&
@@ -51,6 +53,7 @@ export function BubbleOverlay({
     renderedWidth,
     renderedHeight,
     fontStyle,
+    fontScale,
   ]);
 
   if (bubble.hidden) return null;
@@ -79,7 +82,7 @@ export function BubbleOverlay({
         fontFamily: getFontFamilyCss(fontStyle),
         fontSize: `${fittedFontPx}px`,
       }}
-      className="group absolute z-10 flex cursor-pointer items-center justify-center px-1 py-0.5 text-center leading-[1.16] font-semibold tracking-[-0.015em] break-words transition-shadow hover:z-20 hover:ring-2 hover:ring-amber-400 focus:z-20 focus:ring-2 focus:ring-amber-400 focus:outline-none"
+      className="group absolute z-10 flex cursor-pointer items-center justify-center px-1 py-0.5 text-center leading-[1.16] font-semibold tracking-[-0.015em] break-words transition-shadow hover:z-20 hover:ring-2 hover:ring-blue-500 focus:z-20 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
     >
       <span className="w-full">{bubble.translatedText}</span>
     </button>

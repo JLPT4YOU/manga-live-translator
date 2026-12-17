@@ -1,4 +1,5 @@
 import type { ChapterMeta, MangaPageItem, SpeechBubble } from '../types/manga.types.ts';
+import { formatSmartChapterTitle } from './smartTitle.ts';
 
 export interface CachedChapterRecord {
   sourceUrl: string;
@@ -14,6 +15,17 @@ const DB_NAME = 'mangaflow_cache_v1';
 const STORE_NAME = 'chapters';
 const DB_VERSION = 1;
 const MAX_HISTORY_ITEMS = 30;
+
+const LEGACY_GENERIC_TITLE_RE = /^(?:Chương (?:tự dò|từ |truyện)|Trang truyện \()/i;
+
+function resolveCachedTitle(storedTitle: string, sourceUrl: string): string {
+  const trimmed = (storedTitle || '').trim();
+  if (sourceUrl.startsWith('demo://')) return trimmed || 'Bản Demo Tương Tác';
+  if (!trimmed || LEGACY_GENERIC_TITLE_RE.test(trimmed)) {
+    return formatSmartChapterTitle(trimmed, sourceUrl);
+  }
+  return trimmed;
+}
 
 function openCacheDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -78,7 +90,7 @@ export async function getCachedChapter(sourceUrl: string): Promise<CachedChapter
         return {
           sourceUrl: data.chapter.source_url,
           meta: {
-            title: data.chapter.title,
+            title: resolveCachedTitle(data.chapter.title, data.chapter.source_url),
             sourceUrl: data.chapter.source_url,
             referer,
             strategy: data.chapter.strategy,
@@ -101,7 +113,17 @@ export async function getCachedChapter(sourceUrl: string): Promise<CachedChapter
     return await new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get(cleanUrl);
-      req.onsuccess = () => resolve((req.result as CachedChapterRecord) || null);
+      req.onsuccess = () => {
+        const rec = (req.result as CachedChapterRecord) || null;
+        if (!rec) return resolve(null);
+        resolve({
+          ...rec,
+          meta: {
+            ...rec.meta,
+            title: resolveCachedTitle(rec.meta?.title || '', rec.sourceUrl),
+          },
+        });
+      };
       req.onerror = () => resolve(null);
     });
   } catch {
@@ -205,7 +227,7 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
         return data.chapters.map((c) => ({
           sourceUrl: c.source_url,
           meta: {
-            title: c.title,
+            title: resolveCachedTitle(c.title, c.source_url),
             sourceUrl: c.source_url,
             referer: c.referer,
             strategy: c.strategy,
@@ -231,7 +253,16 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
       req.onsuccess = () => resolve((req.result as CachedChapterRecord[]) || []);
       req.onerror = () => resolve([]);
     });
-    return all.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_HISTORY_ITEMS);
+    return all
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_HISTORY_ITEMS)
+      .map((rec) => ({
+        ...rec,
+        meta: {
+          ...rec.meta,
+          title: formatSmartChapterTitle(rec.meta?.title || '', rec.sourceUrl),
+        },
+      }));
   } catch {
     return [];
   }
@@ -271,6 +302,46 @@ export async function saveReadingProgress(
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sourceUrl: cleanUrl, lastPageIndex }),
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function renameCachedChapter(
+  sourceUrl: string,
+  newTitle: string
+): Promise<void> {
+  const cleanUrl = sourceUrl.trim();
+  const cleanTitle = newTitle.trim().slice(0, 120);
+  if (!cleanUrl || !cleanTitle) return;
+
+  try {
+    const db = await openCacheDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const getReq = store.get(cleanUrl);
+      getReq.onsuccess = () => {
+        const rec = getReq.result as CachedChapterRecord | undefined;
+        if (rec) {
+          rec.meta = { ...rec.meta, title: cleanTitle };
+          rec.updatedAt = Date.now();
+          store.put(rec);
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // ignore
+  }
+
+  try {
+    await fetch('/api/cache/title', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceUrl: cleanUrl, title: cleanTitle }),
     });
   } catch {
     // ignore

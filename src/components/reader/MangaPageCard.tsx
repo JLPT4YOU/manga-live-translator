@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -23,7 +23,11 @@ interface MangaPageCardProps {
   viewMode: ReaderViewMode;
   isPeekingOriginal: boolean;
   fontStyle: MangaFontStyle;
+  fontScale?: number;
   onVisible: (pageIndex: number) => void;
+  onManualTranslate?: (pageIndex: number) => void;
+  disableAutoLoad?: boolean;
+  deferFirstPageImage?: boolean;
   onRetryPage: (pageIndex: number) => void;
   onApplyColors: (pageIndex: number, enriched: SpeechBubble[]) => void;
   onSelectBubble: (pageIndex: number, bubble: SpeechBubble) => void;
@@ -42,7 +46,11 @@ export function MangaPageCard({
   viewMode,
   isPeekingOriginal,
   fontStyle,
+  fontScale = 1,
   onVisible,
+  onManualTranslate,
+  disableAutoLoad = false,
+  deferFirstPageImage = false,
   onRetryPage,
   onApplyColors,
   onSelectBubble,
@@ -61,26 +69,22 @@ export function MangaPageCard({
   const [imgLoaded, setImgLoaded] = useState(false);
   const [dimensions, setDimensions] = useState({ width: 760, height: 1080 });
 
-  // Lazy scroll trigger in scroll mode (paged mode is orchestrated by smart sliding-window prefetch)
   useEffect(() => {
-    if (isPagedMode) return;
+    if (isPagedMode || disableAutoLoad) return;
     const el = cardRef.current;
     if (!el) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) {
-          onVisible(page.index);
-        }
+        if (entries[0]?.isIntersecting) onVisible(page.index);
       },
       { rootMargin: '650px 0px' }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [page.index, isPagedMode, onVisible]);
+  }, [page.index, isPagedMode, disableAutoLoad, onVisible]);
 
-  // Track which page is centered in viewport during scroll mode to save reading progress
   useEffect(() => {
     if (isPagedMode || !onInViewportCenter) return;
     const el = cardRef.current;
@@ -88,9 +92,7 @@ export function MangaPageCard({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) {
-          onInViewportCenter(page.index);
-        }
+        if (entries[0]?.isIntersecting) onInViewportCenter(page.index);
       },
       { rootMargin: '-35% 0px -35% 0px', threshold: 0.01 }
     );
@@ -99,7 +101,6 @@ export function MangaPageCard({
     return () => observer.disconnect();
   }, [page.index, isPagedMode, onInViewportCenter]);
 
-  // Measure rendered container dimensions for responsive Vietnamese font sizing
   useEffect(() => {
     const box = translatedBoxRef.current;
     if (!box) return;
@@ -117,7 +118,6 @@ export function MangaPageCard({
     return () => ro.disconnect();
   }, [imgLoaded, viewMode]);
 
-  // Sample actual bubble background pixel colors once image & bubbles are ready
   useEffect(() => {
     if (!imgLoaded || !imgRef.current || page.bubbles.length === 0) return;
     const needsSampling = page.bubbles.some((b) => !b.fillColor);
@@ -127,19 +127,24 @@ export function MangaPageCard({
     onApplyColors(page.index, enriched);
   }, [imgLoaded, page.bubbles, page.index, onApplyColors]);
 
-  const isLcpCandidate = page.index === 0;
+  const isLcpCandidate = page.index === 0 && !deferFirstPageImage;
   const visibleBubbleCount = page.bubbles.filter((b) => !b.hidden).length;
   const showOverlays = viewMode !== 'original' && !isPeekingOriginal;
-
   const fitViewport = isPagedMode && isFocusMode;
 
   const renderTranslatedPane = () => (
     <div
       ref={translatedBoxRef}
-      className={`relative overflow-hidden rounded-lg bg-slate-900 shadow-2xl ring-1 ring-white/10 sm:rounded-xl ${
+      className={`relative overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900 ${
         fitViewport ? 'mx-auto inline-block max-w-full' : 'w-full'
-      }`}
+      } ${!imgLoaded && !isPagedMode ? 'min-h-[360px]' : ''}`}
     >
+      {page.status === 'translating' && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-1 overflow-hidden bg-blue-100 dark:bg-blue-950">
+          <div className="animate-progress-slide h-full w-1/3 rounded-full bg-blue-600" />
+        </div>
+      )}
+
       <img
         ref={imgRef}
         src={page.displayUrl}
@@ -152,12 +157,6 @@ export function MangaPageCard({
         }`}
       />
 
-      {page.status === 'translating' && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden bg-slate-950/20">
-          <div className="animate-scan-beam h-14 w-full bg-gradient-to-b from-transparent via-amber-400/35 to-transparent" />
-        </div>
-      )}
-
       {showOverlays &&
         page.bubbles.map((bubble) => (
           <BubbleOverlay
@@ -166,6 +165,7 @@ export function MangaPageCard({
             renderedWidth={dimensions.width}
             renderedHeight={dimensions.height}
             fontStyle={fontStyle}
+            fontScale={fontScale}
             onSelectBubble={(b) => onSelectBubble(page.index, b)}
           />
         ))}
@@ -178,11 +178,11 @@ export function MangaPageCard({
             onClick={onPrevPage}
             aria-label="Trang trước"
             title="Click nửa trái để lùi trang (←)"
-            className="group/nav absolute inset-y-0 left-0 z-[5] flex w-[38%] cursor-w-resize items-center justify-start bg-transparent pl-3 focus:outline-none disabled:cursor-default"
+            className="group/nav absolute inset-y-0 left-0 z-[5] flex w-[36%] cursor-w-resize items-center justify-start bg-transparent pl-2.5 focus:outline-none disabled:cursor-default"
           >
             {canGoPrev && (
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white opacity-0 shadow-lg backdrop-blur-sm transition-opacity group-hover/nav:opacity-100">
-                <ChevronLeft className="h-5 w-5" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200/80 bg-white/90 text-zinc-800 opacity-0 shadow-sm transition-opacity group-hover/nav:opacity-100 dark:border-zinc-700/80 dark:bg-zinc-900/90 dark:text-zinc-100">
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </span>
             )}
           </button>
@@ -193,11 +193,11 @@ export function MangaPageCard({
             onClick={onNextPage}
             aria-label="Trang tiếp theo"
             title="Click nửa phải để qua trang (→)"
-            className="group/nav absolute inset-y-0 right-0 z-[5] flex w-[38%] cursor-e-resize items-center justify-end bg-transparent pr-3 focus:outline-none disabled:cursor-default"
+            className="group/nav absolute inset-y-0 right-0 z-[5] flex w-[36%] cursor-e-resize items-center justify-end bg-transparent pr-2.5 focus:outline-none disabled:cursor-default"
           >
             {canGoNext && (
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white opacity-0 shadow-lg backdrop-blur-sm transition-opacity group-hover/nav:opacity-100">
-                <ChevronRight className="h-5 w-5" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200/80 bg-white/90 text-zinc-800 opacity-0 shadow-sm transition-opacity group-hover/nav:opacity-100 dark:border-zinc-700/80 dark:bg-zinc-900/90 dark:text-zinc-100">
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </span>
             )}
           </button>
@@ -213,73 +213,74 @@ export function MangaPageCard({
       className={`mx-auto w-full scroll-mt-16 ${fitViewport ? 'flex flex-col items-center' : ''}`}
     >
       {!fitViewport && (
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 px-1 sm:mb-2 sm:gap-2">
-          <span className="text-[11px] font-semibold text-slate-400 sm:text-xs">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Trang {page.index + 1} / {totalPages}
           </span>
 
-        <div className="flex items-center gap-2">
-          {page.status === 'idle' && (
-            <button
-              type="button"
-              onClick={() => onVisible(page.index)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:bg-white/10"
-            >
-              <Clock className="h-3 w-3 text-slate-400" />
-              <span>Chờ cuộn tới (Bấm dịch ngay)</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1.5">
+            {page.status === 'idle' && (
+              <button
+                type="button"
+                onClick={() => (onManualTranslate ?? onVisible)(page.index)}
+                className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+              >
+                <Clock className="h-3 w-3 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
+                <span>Dịch trang này</span>
+              </button>
+            )}
 
-          {(page.status === 'queued' || page.status === 'translating') && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              <span>
-                {page.status === 'queued' ? 'Đang trong hàng đợi...' : 'AI đang quét & dịch thoại...'}
+            {(page.status === 'queued' || page.status === 'translating') && (
+              <span className="inline-flex min-h-7 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:border-blue-800/60 dark:bg-blue-950/50 dark:text-blue-300">
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                <span>{page.status === 'queued' ? 'Đang chờ dịch...' : 'Đang dịch thoại...'}</span>
               </span>
-            </span>
-          )}
+            )}
 
-          {page.status === 'done' && (
-            <>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-                <CheckCircle2 className="h-3 w-3" />
-                <span>{visibleBubbleCount} khung thoại</span>
-              </span>
+            {page.status === 'done' && (
+              <>
+                <span className="inline-flex min-h-7 items-center gap-1 rounded-md bg-zinc-200/60 px-2 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                  <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <span>{visibleBubbleCount} thoại</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRetryPage(page.index)}
+                  title="Quét và dịch lại trang này"
+                  className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  <span>Dịch lại</span>
+                </button>
+              </>
+            )}
+
+            {page.status === 'error' && (
               <button
                 type="button"
                 onClick={() => onRetryPage(page.index)}
-                title="Quét và dịch lại trang này"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-300 transition hover:border-amber-400/40 hover:text-white"
+                className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-900/50"
               >
-                <RefreshCw className="h-3 w-3" />
-                <span>Dịch lại</span>
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                <span>Thử lại</span>
               </button>
-            </>
-          )}
-
-          {page.status === 'error' && (
-            <button
-              type="button"
-              onClick={() => onRetryPage(page.index)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25"
-            >
-              <AlertTriangle className="h-3 w-3 text-rose-400" />
-              <span>Thử dịch lại</span>
-            </button>
-          )}
+            )}
+          </div>
         </div>
-      </div>
       )}
 
       {page.status === 'error' && page.errorMessage && (
-        <div className="mb-2.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200">
+        <div
+          role="alert"
+          className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+        >
           {page.errorMessage}
         </div>
       )}
 
       {viewMode === 'split' ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="overflow-hidden rounded-xl bg-slate-900 shadow-xl ring-1 ring-white/10">
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
             <img
               src={page.displayUrl}
               alt={`Bản gốc trang ${page.index + 1}`}

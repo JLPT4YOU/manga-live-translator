@@ -1,5 +1,28 @@
 export type BubbleRegionType = 'bubble' | 'narration' | 'sfx';
 
+export interface CharacterRelation {
+  pair: string;
+  pronouns: string;
+  note?: string;
+}
+
+export interface PageContextUpdate {
+  sceneSummary?: string;
+  characterRelations?: CharacterRelation[];
+}
+
+export interface StoryContextPayload {
+  chapterTitle?: string;
+  pageNumber?: number;
+  totalPages?: number;
+  rollingSummary?: string;
+  characterGlossary?: CharacterRelation[];
+  recentDialogues?: Array<{
+    pageNumber: number;
+    lines: string[];
+  }>;
+}
+
 export interface SpeechBubble {
   id: string;
   box_2d: [number, number, number, number]; // [ymin, xmin, ymax, xmax] (0..1000)
@@ -28,6 +51,7 @@ export interface MangaPageItem {
   errorMessage?: string;
   usedModel?: string;
   tokensUsed?: number;
+  contextUpdate?: PageContextUpdate;
   isDemo?: boolean;
   demoFallbackBubbles?: SpeechBubble[];
 }
@@ -45,6 +69,7 @@ export interface TranslatorSettings {
   model: GeminiModelOption;
   sourceLanguage: string;
   fontStyle: MangaFontStyle;
+  fontScale: number;
   includeSfx: boolean;
   contextHint: string;
   webpOnly: boolean;

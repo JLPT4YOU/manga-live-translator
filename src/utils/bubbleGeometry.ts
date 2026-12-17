@@ -17,7 +17,8 @@ export interface ComputedBubbleLayout {
 export function computeBubbleLayout(
   bubble: SpeechBubble,
   renderedWidthPx: number,
-  renderedHeightPx: number
+  renderedHeightPx: number,
+  globalFontScale = 1
 ): ComputedBubbleLayout {
   const [ymin, xmin, ymax, xmax] = bubble.box_2d;
 
@@ -46,7 +47,7 @@ export function computeBubbleLayout(
 
   const maxAllowedByBox = Math.min(24, safeH * 0.5, safeW * 0.34);
   const baseFontPx = Math.max(10.5, Math.min(maxAllowedByBox, estimatedSize));
-  const fontSizePx = Number((baseFontPx * (bubble.fontScale || 1)).toFixed(1));
+  const fontSizePx = Number((baseFontPx * (bubble.fontScale || 1) * globalFontScale).toFixed(1));
 
   const borderRadius =
     bubble.regionType === 'narration'
