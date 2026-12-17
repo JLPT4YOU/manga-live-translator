@@ -115,6 +115,7 @@ export function ReaderWorkspace({
     handleStartOver,
     handleScrollPageVisible,
     handleScrollPageCenter,
+    notifyPageImageSettled,
   } = useReaderNavigation({
     meta,
     pages,
@@ -269,6 +270,7 @@ export function ReaderWorkspace({
             canGoNext={canGoNext}
             onPrevPage={() => goToPage(safeIndex - 1)}
             onNextPage={() => goToPage(safeIndex + 1)}
+            onImageSettled={notifyPageImageSettled}
           />
         </div>
       ) : (
@@ -300,6 +302,7 @@ export function ReaderWorkspace({
               onInViewportCenter={
                 pendingResumeIdx === null && !isJumping ? handleScrollPageCenter : undefined
               }
+              onImageSettled={notifyPageImageSettled}
             />
           ))}
         </div>

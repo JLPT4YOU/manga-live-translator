@@ -15,6 +15,7 @@ const EXT_MAP: Record<string, string> = {
   p: 'png',
   w: 'webp',
   g: 'gif',
+  a: 'avif',
 };
 
 const KNOWN_TAG_TYPES = new Set<GalleryTagType>([
@@ -226,7 +227,7 @@ export function normalizeGalleryDetail(rawInput: unknown): GalleryDetail {
     raw.pages.forEach((p, idx) => {
       if (!p || typeof p !== 'object') return;
       const pageObj = p as RawRecord;
-      const pagePath = asStr(pageObj.path);
+      const pagePath = asStr(pageObj.path) || asStr(pageObj.url);
       if (!pagePath) return;
       const thumbInfo = extractPathValue(pageObj.thumbnail);
       const thumbPath = thumbInfo.path || deriveThumbFromImagePath(pagePath);

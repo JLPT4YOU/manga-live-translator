@@ -320,3 +320,18 @@
   - [BubbleOverlay.tsx](file:///Users/mathi/Desktop/manga-live-translator/src/components/reader/BubbleOverlay.tsx): Nâng giới hạn vòng lặp tự co chữ (`guard < 60`) và cập nhật `minReadable` lên `Math.max(7.5, Number((8.5 * fontScale).toFixed(1)))` để đảm bảo chữ lớn vẫn không tràn khỏi bong bóng hẹp.
   - [ReaderExtraTools.tsx](file:///Users/mathi/Desktop/manga-live-translator/src/components/reader/ReaderExtraTools.tsx): Mở rộng mức tăng cỡ chữ tối đa từ `130%` (`1.3`) lên `160%` (`1.6`).
 - **Kiểm thử**: `npx tsc --noEmit && npm run build` pass 0 lỗi.
+
+## Giai đoạn 36: Nút Tải Lại Ảnh Khi Lỗi Hiển Thị & Tự Động Fallback CDN Proxy
+- **Mục tiêu**: Khắc phục tình trạng thẻ `<img>` hiển thị chấm hỏi (`?`) dù trang đã dịch xong (`status === 'done'`), đồng thời cho phép bấm **Tải lại ảnh** ngay kế bên nút **Dịch lại**.
+- **Thay đổi**:
+  - [imageFetchHelper.ts](file:///Users/mathi/Desktop/manga-live-translator/server/utils/imageFetchHelper.ts) (mới), [proxyRoute.ts](file:///Users/mathi/Desktop/manga-live-translator/server/routes/proxyRoute.ts): Bổ sung retry tự động & fallback xoay vòng giữa các CDN node nhentai (`i.nhentai.net`, `i1..i4.nhentai.net` / `t..t4`), chặn phản hồi không phải ảnh (`text/html` từ Cloudflare/nhà mạng), chia sẻ `inflightFetches` cho `/api/image-proxy` và hỗ trợ tham số `_imgRetry` bỏ qua cache lỗi cũ.
+  - [nhentaiNormalizer.ts](file:///Users/mathi/Desktop/manga-live-translator/server/utils/nhentaiNormalizer.ts): Bổ sung ánh xạ đuôi `a -> avif` và fallback đọc `pageObj.url` nếu schema thiếu `pageObj.path`.
+  - [usePageImageLoader.ts](file:///Users/mathi/Desktop/manga-live-translator/src/hooks/usePageImageLoader.ts) (mới), [MangaPageCard.tsx](file:///Users/mathi/Desktop/manga-live-translator/src/components/reader/MangaPageCard.tsx): Thêm hook quản lý vòng đời tải ảnh (`onError`, nhận diện ảnh chết sẵn trong cache, tự động thử tải lại 1 lần khi trang vừa dịch xong mà ảnh đang lỗi, và hiện nút **Tải lại ảnh** kế bên nút **Dịch lại** khi ảnh lỗi hoặc treo quá `8s`, kèm thẻ nạp lại trên khung ảnh cho chế độ Toàn màn hình).
+- **Kiểm thử**: `npx tsc --noEmit && npm run build` pass 0 lỗi; unit/smoke test `imageFetchHelper` & `proxyRoute` pass.
+
+## Giai đoạn 37: Preload Ảnh Tuần Tự Theo Thứ Tự Ưu Tiên (`+1 → +2 → +3`)
+- **Mục tiêu**: Tránh tải dồn 5 trang tiếp theo cùng lúc gây nghẽn băng thông với trang đang xem và tăng nguy cơ lỗi chấm hỏi (`?`) trên CDN.
+- **Thay đổi**:
+  - [imagePreloader.ts](file:///Users/mathi/Desktop/manga-live-translator/src/utils/imagePreloader.ts) (mới): Tạo `SequentialImagePreloader` tải tuần tự từng trang một tối đa `3` trang kế tiếp (`+1` xong mới sang `+2`, `+3`), giữ tối đa `12` ảnh LRU hợp lệ (không lưu URL tải lỗi), tự huỷ vòng preload cũ khi lật trang nhanh.
+  - [useReaderNavigation.ts](file:///Users/mathi/Desktop/manga-live-translator/src/hooks/useReaderNavigation.ts), [MangaPageCard.tsx](file:///Users/mathi/Desktop/manga-live-translator/src/components/reader/MangaPageCard.tsx), [ReaderWorkspace.tsx](file:///Users/mathi/Desktop/manga-live-translator/src/components/reader/ReaderWorkspace.tsx): Chờ trang đang xem tải xong (hoặc tối đa `2.5s` fallback) rồi mới kích hoạt preload tuần tự, đồng thời không huỷ tiến trình preload khi trạng thái dịch của trang khác cập nhật.
+- **Kiểm thử**: `npx tsc --noEmit && npm run build` pass 0 lỗi; test logic `SequentialImagePreloader` với mock `Image` pass.

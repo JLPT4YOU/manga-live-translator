@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChapterMeta, MangaPageItem, ReadingLayoutMode } from '../types/manga.types.ts';
+import { SequentialImagePreloader } from '../utils/imagePreloader.ts';
 
 interface UseReaderNavigationParams {
   meta: ChapterMeta;
@@ -25,7 +26,11 @@ export function useReaderNavigation({
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [pendingResumeIdx, setPendingResumeIdx] = useState<number | null>(null);
   const [isJumping, setIsJumping] = useState(false);
-  const preloadedUrlsRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const [settledPageKey, setSettledPageKey] = useState<string | null>(null);
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  const preloaderRef = useRef(new SequentialImagePreloader());
+  const preloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const promptedUrlRef = useRef<string | null>(null);
   const prevReadingLayoutRef = useRef<ReadingLayoutMode>(readingLayout);
   const isJumpingRef = useRef(false);
@@ -46,7 +51,21 @@ export function useReaderNavigation({
     }
   }, []);
 
-  useEffect(() => () => clearJumpTimers(), [clearJumpTimers]);
+  const clearPreloadTimer = useCallback(() => {
+    if (preloadTimerRef.current) {
+      clearTimeout(preloadTimerRef.current);
+      preloadTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearJumpTimers();
+      clearPreloadTimer();
+      preloaderRef.current.cancel();
+    },
+    [clearJumpTimers, clearPreloadTimer]
+  );
 
   const jumpToScrollPage = useCallback(
     (idx: number, instant = true) => {
@@ -75,7 +94,9 @@ export function useReaderNavigation({
 
   useEffect(() => {
     const savedIdx = Math.max(0, Math.min(meta.lastPageIndex || 0, Math.max(0, pages.length - 1)));
-    preloadedUrlsRef.current.clear();
+    clearPreloadTimer();
+    preloaderRef.current.clear();
+    setSettledPageKey(null);
 
     if (promptedUrlRef.current !== meta.sourceUrl) {
       promptedUrlRef.current = meta.sourceUrl;
@@ -219,28 +240,47 @@ export function useReaderNavigation({
     }
   }, [pendingResumeIdx, readingLayout, safeIndex, pages.length, onReadingProgressChange]);
 
-  // Smart translation prefetch + browser image preloading for instant page turns
+  const notifyPageImageSettled = useCallback((pageIndex: number, success: boolean) => {
+    const target = pagesRef.current[pageIndex];
+    if (!target) return;
+    if (success) {
+      preloaderRef.current.markLoaded(target.displayUrl);
+    }
+    setSettledPageKey(`${pageIndex}:${target.displayUrl}`);
+  }, []);
+
+  const activeDisplayUrl = pages[safeIndex]?.displayUrl || '';
+  const pagesCount = pages.length;
+
+  // Smart translation prefetch + sequential priority image preloading (+1 -> +2 -> +3)
   useEffect(() => {
-    if (pages.length === 0 || pendingResumeIdx !== null) return;
+    if (pagesCount === 0 || pendingResumeIdx !== null) return;
 
     if (readingLayout === 'paged') {
       onSmartFocusPage(safeIndex);
     }
 
-    for (let offset = 1; offset <= 5; offset += 1) {
-      const nextPage = pages[safeIndex + offset];
-      if (!nextPage || preloadedUrlsRef.current.has(nextPage.displayUrl)) continue;
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = nextPage.displayUrl;
-      preloadedUrlsRef.current.set(nextPage.displayUrl, img);
-    }
+    clearPreloadTimer();
+    preloaderRef.current.cancel();
 
-    if (preloadedUrlsRef.current.size > 14) {
-      const oldestKey = preloadedUrlsRef.current.keys().next().value;
-      if (oldestKey) preloadedUrlsRef.current.delete(oldestKey);
-    }
-  }, [pendingResumeIdx, readingLayout, safeIndex, pages, onSmartFocusPage]);
+    if (!activeDisplayUrl) return;
+
+    const activeKey = `${safeIndex}:${activeDisplayUrl}`;
+    const isActiveReady =
+      activeDisplayUrl.startsWith('data:') ||
+      preloaderRef.current.hasLoaded(activeDisplayUrl) ||
+      settledPageKey === activeKey;
+
+    const delayMs = isActiveReady ? 140 : 2500;
+    preloadTimerRef.current = setTimeout(() => {
+      preloaderRef.current.preloadUpcoming(pagesRef.current, safeIndex);
+    }, delayMs);
+
+    return () => {
+      clearPreloadTimer();
+      preloaderRef.current.cancel();
+    };
+  }, [pendingResumeIdx, readingLayout, safeIndex, activeDisplayUrl, pagesCount, onSmartFocusPage, settledPageKey, clearPreloadTimer]);
 
   const goToPage = useCallback(
     (nextIndex: number) => {
@@ -287,5 +327,6 @@ export function useReaderNavigation({
     handleStartOver,
     handleScrollPageVisible,
     handleScrollPageCenter,
+    notifyPageImageSettled,
   };
 }

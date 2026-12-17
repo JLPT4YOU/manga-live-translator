@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Loader2, RefreshCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  ImageOff,
+  Loader2,
+  RefreshCw,
+  RotateCw,
+} from 'lucide-react';
 import type { MangaFontStyle, MangaPageItem, ReaderViewMode, SpeechBubble } from '../../types/manga.types.ts';
 import { useBubbleCanvasCleaner } from '../../hooks/useBubbleCanvasCleaner.ts';
+import { usePageImageLoader } from '../../hooks/usePageImageLoader.ts';
 import { BubbleOverlay } from './BubbleOverlay.tsx';
 
 interface MangaPageCardProps {
@@ -25,28 +36,42 @@ interface MangaPageCardProps {
   onPrevPage?: () => void;
   onNextPage?: () => void;
   onInViewportCenter?: (pageIndex: number) => void;
+  onImageSettled?: (pageIndex: number, success: boolean) => void;
 }
 
 export function MangaPageCard({
   page, totalPages, viewMode, isPeekingOriginal, fontStyle, fontScale = 1,
   onVisible, onManualTranslate, disableAutoLoad = false, deferFirstPageImage = false,
   onRetryPage, onApplyColors, onSelectBubble, isPagedMode = false, isFocusMode = false,
-  canGoPrev = false, canGoNext = false, onPrevPage, onNextPage, onInViewportCenter,
+  canGoPrev = false, canGoNext = false, onPrevPage, onNextPage, onInViewportCenter, onImageSettled,
 }: MangaPageCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const translatedBoxRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
-  const [imgLoaded, setImgLoaded] = useState(false);
   const [dimensions, setDimensions] = useState({ width: 760, height: 1080 });
 
+  const {
+    effectiveImageUrl,
+    imgLoaded,
+    imgError,
+    isReloading,
+    showReloadButton,
+    reloadImage,
+    handleImgLoad,
+    handleImgError,
+  } = usePageImageLoader(page.displayUrl, page.status, imgRef);
+
   useEffect(() => {
-    const img = imgRef.current;
-    setImgLoaded(Boolean(img && img.complete && img.naturalWidth > 0));
-  }, [page.displayUrl]);
+    if (imgLoaded) {
+      onImageSettled?.(page.index, true);
+    } else if (imgError) {
+      onImageSettled?.(page.index, false);
+    }
+  }, [imgLoaded, imgError, page.index, onImageSettled]);
 
   const { cleanCanvasRef, refinedBoxes, cleanedBubbleIds, sampledColors } = useBubbleCanvasCleaner(
-    imgRef, imgLoaded, page.displayUrl, page.index, page.bubbles, onApplyColors
+    imgRef, imgLoaded, effectiveImageUrl, page.index, page.bubbles, onApplyColors
   );
 
   useEffect(() => {
@@ -92,15 +117,32 @@ export function MangaPageCard({
 
   const isLcpCandidate = page.index === 0 && !deferFirstPageImage;
   const visibleBubbleCount = page.bubbles.filter((b) => !b.hidden).length;
-  const showOverlays = viewMode !== 'original' && !isPeekingOriginal;
+  const showOverlays = viewMode !== 'original' && !isPeekingOriginal && !imgError;
   const fitViewport = isPagedMode && isFocusMode;
+
+  const renderReloadImageButton = () => (
+    <button
+      type="button"
+      onClick={reloadImage}
+      disabled={isReloading}
+      title="Tải lại ảnh của trang này"
+      className={`inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors disabled:opacity-60 ${
+        imgError
+          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/60'
+          : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100'
+      }`}
+    >
+      <RotateCw className={`h-3 w-3 ${isReloading ? 'animate-spin' : ''}`} aria-hidden="true" />
+      <span>{isReloading ? 'Đang tải...' : 'Tải lại ảnh'}</span>
+    </button>
+  );
 
   const renderTranslatedPane = () => (
     <div
       ref={translatedBoxRef}
       className={`relative overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900 ${
         fitViewport ? 'mx-auto inline-block max-w-full' : 'w-full'
-      } ${!imgLoaded && !isPagedMode ? 'min-h-[360px]' : ''}`}
+      } ${!imgLoaded && (!isPagedMode || imgError) ? 'min-h-[320px]' : ''}`}
     >
       {page.status === 'translating' && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-1 overflow-hidden bg-blue-100 dark:bg-blue-950">
@@ -110,15 +152,28 @@ export function MangaPageCard({
 
       <img
         ref={imgRef}
-        src={page.displayUrl}
+        src={effectiveImageUrl}
         alt={`Trang truyện ${page.index + 1}`}
         crossOrigin="anonymous"
         {...(isLcpCandidate ? { fetchPriority: 'high' } : { loading: 'lazy' })}
-        onLoad={() => setImgLoaded(true)}
+        onLoad={handleImgLoad}
+        onError={handleImgError}
         className={`block select-none ${
           fitViewport ? 'max-h-[97dvh] w-auto max-w-full object-contain' : 'h-auto w-full'
         }`}
       />
+
+      {imgError && (
+        <div className="pointer-events-none absolute inset-0 z-[25] flex items-center justify-center p-3">
+          <div className="pointer-events-auto flex flex-col items-center gap-2 rounded-xl border border-zinc-200/90 bg-white/95 px-4 py-3 text-center shadow-sm backdrop-blur-xs dark:border-zinc-700 dark:bg-zinc-900/95">
+            <ImageOff className="h-5 w-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+              Không tải được ảnh trang {page.index + 1}
+            </span>
+            {renderReloadImageButton()}
+          </div>
+        </div>
+      )}
 
       <canvas
         ref={cleanCanvasRef}
@@ -239,6 +294,8 @@ export function MangaPageCard({
                 <span>Thử lại</span>
               </button>
             )}
+
+            {showReloadButton && renderReloadImageButton()}
           </div>
         </div>
       )}
@@ -252,7 +309,13 @@ export function MangaPageCard({
       {viewMode === 'split' ? (
         <div className="grid gap-3 md:grid-cols-2">
           <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-            <img src={page.displayUrl} alt={`Bản gốc trang ${page.index + 1}`} loading="lazy" className="block h-auto w-full select-none" />
+            <img
+              src={effectiveImageUrl}
+              alt={`Bản gốc trang ${page.index + 1}`}
+              loading="lazy"
+              onError={handleImgError}
+              className="block h-auto w-full select-none"
+            />
           </div>
           {renderTranslatedPane()}
         </div>
