@@ -36,6 +36,13 @@ export interface SpeechBubble {
   offsetX?: number;
   offsetY?: number;
   hidden?: boolean;
+  /** Manual layout box [ymin, xmin, ymax, xmax] (0..1000); overrides all automatic placement. */
+  customBox?: [number, number, number, number];
+  /** Always paint an opaque background (covers leftover original text). */
+  forceSolid?: boolean;
+  fillColorOverride?: string;
+  textColorOverride?: string;
+  isManual?: boolean;
 }
 
 export type PageTranslationStatus = 'idle' | 'queued' | 'translating' | 'done' | 'error';

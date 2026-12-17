@@ -1,6 +1,7 @@
 import type { MangaFontStyle, MangaPageItem } from '../types/manga.types.ts';
 import { computeBubbleLayout, getFontFamilyCss } from './bubbleGeometry.ts';
 import { renderCleanedBubblesToCanvas } from './bubbleMaskCleaner.ts';
+import { ensureContrastingTextColor } from './bubblePixelOps.ts';
 import { toSafeFileName } from './smartTitle.ts';
 
 function loadCrossOriginImage(src: string): Promise<HTMLImageElement> {
@@ -18,20 +19,21 @@ function wrapCanvasText(
   text: string,
   maxWidth: number
 ): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
-  let current = '';
-
-  for (const word of words) {
-    const test = current ? `${current} ${word}` : word;
-    if (ctx.measureText(test).width <= maxWidth) {
-      current = test;
-    } else {
-      if (current) lines.push(current);
-      current = word;
+  for (const paragraph of text.split(/\r?\n/)) {
+    const words = paragraph.split(/\s+/).filter(Boolean);
+    let current = '';
+    for (const word of words) {
+      const test = current ? `${current} ${word}` : word;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        current = word;
+      }
     }
+    if (current) lines.push(current);
   }
-  if (current) lines.push(current);
   return lines;
 }
 
@@ -68,7 +70,10 @@ async function renderPageToJpegDataUrl(
   for (const bubble of page.bubbles) {
     if (bubble.hidden) continue;
     const refinedBox = analysis?.refinedBoxes[bubble.id];
-    const isCleaned = analysis?.cleanedBubbleIds.has(bubble.id) ?? false;
+    const isCleaned =
+      (analysis?.cleanedBubbleIds.has(bubble.id) ?? false) &&
+      !bubble.forceSolid &&
+      !bubble.fillColorOverride;
     const sampled = analysis?.sampledColors[bubble.id];
 
     const layout = computeBubbleLayout(bubble, w, h, fontScale, refinedBox);
@@ -78,17 +83,19 @@ async function renderPageToJpegDataUrl(
     const bh = (layout.heightPercent / 100) * h;
 
     const bg =
-      bubble.fillColor || sampled?.fillColor || (bubble.isDarkBackground ? '#14161F' : '#FFFFFF');
-    const fg =
-      bubble.textColor || sampled?.textColor || (bubble.isDarkBackground ? '#F8FAFC' : '#0F172A');
+      bubble.fillColorOverride ||
+      sampled?.fillColor ||
+      bubble.fillColor ||
+      (bubble.isDarkBackground ? '#14161F' : '#FFFFFF');
+    const fg = bubble.textColorOverride || ensureContrastingTextColor(bg, bubble.isDarkBackground);
 
     if (!isCleaned) {
       ctx.save();
       ctx.fillStyle = bg;
       ctx.shadowColor = bg;
-      ctx.shadowBlur = 6;
+      ctx.shadowBlur = 4;
       ctx.beginPath();
-      ctx.roundRect(bx, by, bw, bh, bubble.regionType === 'narration' ? 4 : Math.min(bw, bh) * 0.2);
+      ctx.roundRect(bx, by, bw, bh, bubble.regionType === 'narration' ? 4 : 12);
       ctx.fill();
       ctx.restore();
     }
@@ -113,14 +120,7 @@ async function renderPageToJpegDataUrl(
     const totalH = lines.length * lineHeight;
     let startY = by + bh / 2 - totalH / 2 + lineHeight / 2;
 
-    if (isCleaned) {
-      ctx.strokeStyle = bg;
-      ctx.lineWidth = 2.5;
-      ctx.lineJoin = 'round';
-    }
-
     for (const line of lines) {
-      if (isCleaned) ctx.strokeText(line, bx + bw / 2, startY);
       ctx.fillText(line, bx + bw / 2, startY);
       startY += lineHeight;
     }

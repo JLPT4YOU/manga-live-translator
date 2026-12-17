@@ -237,6 +237,24 @@ export function useLazyTranslation(
     []
   );
 
+  const addBubble = useCallback((pageIndex: number, bubble: SpeechBubble) => {
+    setPages((prev) =>
+      prev.map((page, idx) =>
+        idx === pageIndex
+          ? { ...page, status: 'done' as const, bubbles: [...page.bubbles, bubble] }
+          : page
+      )
+    );
+  }, []);
+
+  const removeBubble = useCallback((pageIndex: number, bubbleId: string) => {
+    setPages((prev) =>
+      prev.map((page, idx) =>
+        idx === pageIndex ? { ...page, bubbles: page.bubbles.filter((b) => b.id !== bubbleId) } : page
+      )
+    );
+  }, []);
+
   const applySampledColors = useCallback((pageIndex: number, enriched: SpeechBubble[]) => {
     setPages((prev) =>
       prev.map((page, idx) => (idx === pageIndex ? { ...page, bubbles: enriched } : page))
@@ -250,6 +268,8 @@ export function useLazyTranslation(
     focusPageWithSmartPrefetch,
     translateAllPages,
     updateBubble,
+    addBubble,
+    removeBubble,
     applySampledColors,
   };
 }

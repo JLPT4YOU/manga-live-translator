@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChapterMeta, MangaPageItem, ReaderViewMode, SpeechBubble } from './types/manga.types.ts';
+import type { ChapterMeta, MangaPageItem, ReaderViewMode } from './types/manga.types.ts';
 import { useTranslatorSettings } from './hooks/useTranslatorSettings.ts';
 import { useColorScheme } from './hooks/useColorScheme.ts';
 import { useLazyTranslation } from './hooks/useLazyTranslation.ts';
@@ -11,7 +11,9 @@ import { useChapterPersistence } from './hooks/useChapterPersistence.ts';
 import { buildChapterPath, pushAppRoute } from './utils/chapterRouter.ts';
 import { PortalShell } from './components/catalog/PortalShell.tsx';
 import { ReaderWorkspace } from './components/reader/ReaderWorkspace.tsx';
-import { BubbleEditorModal } from './components/reader/BubbleEditorModal.tsx';
+import { BubbleEditorPanel } from './components/reader/BubbleEditorPanel.tsx';
+import { BubbleEditContext } from './components/reader/BubbleEditContext.tsx';
+import { useBubbleEditing } from './hooks/useBubbleEditing.ts';
 import { SettingsDialog } from './components/settings/SettingsDialog.tsx';
 
 export function App() {
@@ -27,6 +29,8 @@ export function App() {
     focusPageWithSmartPrefetch,
     translateAllPages,
     updateBubble,
+    addBubble,
+    removeBubble,
     applySampledColors,
   } = useLazyTranslation(settings, hasActiveApiKey, chapterMeta);
   const [restoredFromCache, setRestoredFromCache] = useState(false);
@@ -34,7 +38,6 @@ export function App() {
   const [viewMode, setViewMode] = useState<ReaderViewMode>('translated');
   const [isPeekingOriginal, setIsPeekingOriginal] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [editingTarget, setEditingTarget] = useState<{ pageIndex: number; bubbleId: string } | null>(null);
   const [initialPageIndex, setInitialPageIndex] = useState<number | undefined>(undefined);
   const [externalPageRequest, setExternalPageRequest] = useState<{ index: number; nonce: number } | null>(null);
   const activePageIdxRef = useRef(0);
@@ -145,11 +148,19 @@ export function App() {
     [viewMode, focusPageWithSmartPrefetch]
   );
 
-  const activeEditingBubble: SpeechBubble | null = editingTarget
-    ? pages[editingTarget.pageIndex]?.bubbles.find((b) => b.id === editingTarget.bubbleId) || null
-    : null;
+  const {
+    editingTarget,
+    setEditingTarget,
+    activeBubble: activeEditingBubble,
+    editApi,
+    addManualBubble,
+    deleteActiveBubble,
+    autoFill,
+    autoText,
+  } = useBubbleEditing({ pages, updateBubble, addBubble, removeBubble });
 
   return (
+    <BubbleEditContext.Provider value={editApi}>
     <div className="min-h-dvh bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       {!chapterMeta || pages.length === 0 ? (
         <PortalShell
@@ -248,13 +259,20 @@ export function App() {
         />
       )}
 
-      <BubbleEditorModal
-        isOpen={Boolean(activeEditingBubble)}
-        bubble={activeEditingBubble}
-        pageIndex={editingTarget?.pageIndex ?? null}
-        onClose={() => setEditingTarget(null)}
-        onUpdateBubble={updateBubble}
-      />
+      {editingTarget && activeEditingBubble && (
+        <BubbleEditorPanel
+          bubble={activeEditingBubble}
+          pageIndex={editingTarget.pageIndex}
+          pageBubbles={pages[editingTarget.pageIndex]?.bubbles ?? []}
+          autoFill={autoFill}
+          autoText={autoText}
+          onSelect={(id) => setEditingTarget({ pageIndex: editingTarget.pageIndex, bubbleId: id })}
+          onPatch={(patch) => updateBubble(editingTarget.pageIndex, editingTarget.bubbleId, patch)}
+          onAdd={addManualBubble}
+          onDelete={deleteActiveBubble}
+          onClose={() => setEditingTarget(null)}
+        />
+      )}
 
       <SettingsDialog
         isOpen={isSettingsOpen}
@@ -268,5 +286,6 @@ export function App() {
         onClose={() => setIsSettingsOpen(false)}
       />
     </div>
+    </BubbleEditContext.Provider>
   );
 }

@@ -285,3 +285,38 @@
   - `src/components/catalog/LibraryView.tsx`: Đồng bộ khung `max-w-7xl`, lưới responsive `2 → 6` cột, thanh tìm kiếm + sắp xếp (`Mới lưu`, `Tên A-Z`, `Nhiều trang`, `Đã dịch`) + lọc ngôn ngữ, hiển thị tiến độ trang đã dịch và bấm lọc theo tác giả.
   - `src/components/catalog/PortalShell.tsx`: Kết nối `onSelectArtist` và `onBrowseCatalog` cho `LibraryView`.
 - **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi.
+
+
+## Giai đoạn 33: Sửa Triệt Để Lỗi Xoá Nhoè, Lệch Khung & Tràn Chữ Bong Bóng (Cập nhật Giai đoạn 31)
+- **Mục tiêu**: Khắc phục tình trạng bản cũ xoá nhoè ngang (kéo vệt xám từ viền chữ), rò rỉ flood-fill ra nền khung truyện làm chữ dịch nhảy ra ngoài bong bóng, và chữ Tiếng Việt bị tràn khỏi khung thoại.
+- **Thay đổi**:
+  - `server/utils/geminiPromptBuilder.ts`: Khôi phục thứ tự `box_2d` trước `originalText` trong `GEMINI_RESPONSE_SCHEMA` để chuẩn hoá grounding toạ độ từ Gemini Vision.
+  - `src/utils/bubblePixelOps.ts`, `src/utils/bubbleRoiFlood.ts` (mới), `src/utils/bubbleSafeBox.ts` (mới), `src/utils/bubbleLobePartition.ts`, `src/utils/bubbleMaskCleaner.ts` (xoá `bubbleEnclosedHoleEraser.ts` cũ):
+    - Thay nội suy run-length gây nhoè bằng `fillClosedBubbleInterior`: phủ toàn bộ lòng bong bóng kín (`dist >= 2.2`) bằng màu giấy theo từng hàng ngang (`rowColor`, làm mượt dọc 5 hàng để giữ gradient và không kéo vệt xám).
+    - Siết chặt kiểm tra kín viền (`3x3` erosion, `wallRatio >= 0.78`, `bgArea/bboxArea >= 0.30`, giới hạn diện tích/kích thước vùng kín, kiểm tra `seedInRoiRatio >= 0.30` và giới hạn nhảy tâm thuỳ `maxCenterJump`). Bong bóng hở viền/SFX giữ nguyên `box_2d` và phủ nền đặc trên overlay thay vì vẽ đè nửa vời lên Canvas.
+  - `src/components/reader/BubbleOverlay.tsx`, `src/utils/bubbleGeometry.ts`, `src/components/reader/MangaPageCard.tsx`, `src/utils/exportTranslatedManga.ts`: Đo tràn chữ trực tiếp trên `spanRef` (bỏ `max-h-full` gây đo sai chiều cao) để thu cỡ chữ vừa khít hộp; bỏ `textShadow`/`strokeText` gây nhoè trên bong bóng đã xoá sạch; sửa race condition `imgLoaded` khi ảnh đã có sẵn trong cache trình duyệt.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi; toàn bộ 12 file liên quan đều `< 270` dòng; `verifyBubbleCleaner.ts` pass toàn bộ (xoá sạch không nhoè, giữ nguyên gradient & nét nhân vật, tách chuẩn 3 thuỳ, từ chối 100% bong bóng hở viền tràn ra khung, warm run `71.1ms`).
+
+
+## Giai đoạn 34: Tối Ưu Tách Nét Chữ Khỏi Viền, Cắt Cổ Rò Rỉ & Chống Mất Chữ Theo Kiến Trúc Open-Source Manga Cleaners
+- **Mục tiêu**: Giải quyết triệt để 5 lỗi thực tế từ ảnh chụp người dùng (chữ Hán/Anh đậm chặn flood-fill, chữ trắng trên nền trắng bị ẩn, bong bóng hở viền tràn sang mặt/cổ nhân vật, hộp chữ lệch khỏi bong bóng đã xoá, và chữ bị cắt sát mép ảnh) dựa trên tham khảo kiến trúc từ `VoxelCubes/PanelCleaner`, `zyddnys/manga-image-translator` và `guuguo/MangaInlay`.
+- **Thay đổi**:
+  - `src/utils/bubbleRoiWindow.ts` (mới), `src/utils/bubbleRoiFlood.ts`:
+    - Phân loại Connected Components (`classifyWallVsGlyphMask`) trước khi flood-fill để tách biệt nét chữ rời (`glyph`) khỏi đường viền khung/nhân vật (`wallMask`), giúp flood-fill xuyên qua chữ Hán/Anh dày đặc sát viền mà không làm vỡ đường viền.
+    - Ưu tiên gieo hạt từ lõi trung tâm `box_2d` để góc khung chữ nhật không rò ra ngoài bong bóng cong; mở rộng cửa sổ tìm kiếm cho bong bóng nhiều thuỳ.
+    - Áp dụng **Euclidean Neck-Severing Opening** (`applyNeckSeveringOpening`) cắt đứt các khe hở rò rỉ `4–11px` sang cổ/mặt nhân vật trong khi vẫn giữ nguyên bong bóng nhiều thuỳ có `box_2d` ở từng thuỳ, kết hợp giới hạn diện tích theo số thuỳ `K` (`<= 11%` cho 1 bong bóng đơn).
+  - `src/utils/bubblePixelOps.ts`, `src/utils/bubbleOpenCleaner.ts` (mới), `src/utils/bubbleMaskCleaner.ts`:
+    - `samplePaperColorInBox` lấy mẫu cả viền đệm `+1.5%` và siết điều kiện nhận diện nền tối (`p75 < 135 && ...`), bổ sung `ensureContrastingTextColor` chống tuyệt đối lỗi chữ trắng trên nền trắng.
+    - `fillClosedBubbleInterior` phân tách `eraseDist` (không kẹp mép ảnh bị cắt để xoá sạch tới sát mép) và `layoutDist` (kẹp cả 4 mép để giữ lề chữ an toàn).
+    - Với bong bóng hở viền/SFX, `cleanOpenBubbleGlyphs` xoá cụm ký tự nối liền theo cột/hàng quanh `box_2d` mà không bao giờ nhảy sang mặt nhân vật.
+  - `src/utils/bubbleLobePartition.ts`, `src/utils/bubbleSafeBox.ts`: Bổ sung `ClampEdgeFlags` và `clampFallbackInsideLobe` đảm bảo mọi bong bóng đã xoá sạch luôn đặt chữ nằm gọn bên trong lòng thuỳ tương ứng.
+  - `src/hooks/useBubbleCanvasCleaner.ts`, `src/components/reader/MangaPageCard.tsx`, `src/components/reader/BubbleOverlay.tsx`, `src/utils/exportTranslatedManga.ts`: Truyền trực tiếp `sampledColors` vào overlay/xuất HTML, đồng bộ sửa `textColor` cũ bị sai tương phản và thêm `[overflow-wrap:anywhere]` chống tràn ngang/dọc.
+- **Kiểm thử**: `npm run build` (`tsc --noEmit && vite build`) pass 0 lỗi; toàn bộ 11 file liên quan đều `<= 263` dòng (`106`–`263`); `verifyBubbleCleaner.ts` pass cả 7 kịch bản thực tế (chữ Nhật cột dọc, 3 thuỳ chuyển sắc, chữ Hán dày sát viền, chữ Anh sát mép cắt ảnh, hộp lệch ngoài bầu thoại, nền trắng bị gắn cờ tối sai, bong bóng hở viền rò sang mặt nhân vật).
+
+## Giai đoạn 35: Tăng Cỡ Chữ Đọc Truyện Mặc Định Lên 150%
+- **Mục tiêu**: Tăng kích thước chữ bản dịch mặc định (mức `100%`) lên ~150% so với trước để dễ đọc hơn, đồng thời giữ cơ chế tự thu vừa khung tránh tràn chữ.
+- **Thay đổi**:
+  - [bubbleGeometry.ts](file:///Users/mathi/Desktop/manga-live-translator/src/utils/bubbleGeometry.ts): Nhân hệ số `1.5` cho `estimatedSize`, nâng `responsiveMax` (`21–31px`), `maxAllowedByBox` (`safeH * 0.6`, `safeW * 0.42`) và `minBase` (`14–16.5px`).
+  - [BubbleOverlay.tsx](file:///Users/mathi/Desktop/manga-live-translator/src/components/reader/BubbleOverlay.tsx): Nâng giới hạn vòng lặp tự co chữ (`guard < 60`) và cập nhật `minReadable` lên `Math.max(7.5, Number((8.5 * fontScale).toFixed(1)))` để đảm bảo chữ lớn vẫn không tràn khỏi bong bóng hẹp.
+  - [ReaderExtraTools.tsx](file:///Users/mathi/Desktop/manga-live-translator/src/components/reader/ReaderExtraTools.tsx): Mở rộng mức tăng cỡ chữ tối đa từ `130%` (`1.3`) lên `160%` (`1.6`).
+- **Kiểm thử**: `npx tsc --noEmit && npm run build` pass 0 lỗi.

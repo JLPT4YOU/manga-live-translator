@@ -27,18 +27,19 @@ export function computeBubbleLayout(
   let height: number;
   let width: number;
 
-  if (refinedBox) {
-    const [ymin, xmin, ymax, xmax] = refinedBox;
+  const manual = bubble.customBox;
+  if (manual || refinedBox) {
+    const [ymin, xmin, ymax, xmax] = (manual || refinedBox)!;
     top = Math.max(0, ymin / 10);
     left = Math.max(0, xmin / 10);
     height = Math.min(100 - top, Math.max(2.4, (ymax - ymin) / 10));
     width = Math.min(100 - left, Math.max(3.2, (xmax - xmin) / 10));
   } else {
     const [ymin, xmin, ymax, xmax] = bubble.box_2d;
-    top = Math.max(0, (ymin - 5) / 10);
-    left = Math.max(0, (xmin - 5) / 10);
-    height = Math.min(100 - top, (ymax - ymin + 10) / 10);
-    width = Math.min(100 - left, (xmax - xmin + 10) / 10);
+    top = Math.max(0, (ymin - 6) / 10);
+    left = Math.max(0, (xmin - 6) / 10);
+    height = Math.min(100 - top, (ymax - ymin + 12) / 10);
+    width = Math.min(100 - left, (xmax - xmin + 12) / 10);
 
     const rawAspect = height / Math.max(width, 0.5);
     if (bubble.regionType === 'bubble' && rawAspect > 1.25 && width < 16) {
@@ -48,8 +49,10 @@ export function computeBubbleLayout(
     }
   }
 
-  top = Math.max(0, Math.min(98, top + (bubble.offsetY || 0)));
-  left = Math.max(0, Math.min(98, left + (bubble.offsetX || 0)));
+  if (!manual) {
+    top = Math.max(0, Math.min(98, top + (bubble.offsetY || 0)));
+    left = Math.max(0, Math.min(98, left + (bubble.offsetX || 0)));
+  }
 
   const pageW = renderedWidthPx || 720;
   const pageH = renderedHeightPx || 1020;
@@ -60,11 +63,11 @@ export function computeBubbleLayout(
   const effectiveH = Math.min(safeH, Math.max(safeW * 1.48, pageH * 0.055));
   const charCount = Math.max(4, bubble.translatedText.length);
   const usableArea = safeW * effectiveH * 0.68;
-  const estimatedSize = Math.sqrt(usableArea / charCount);
+  const estimatedSize = Math.sqrt(usableArea / charCount) * 1.5;
 
-  const responsiveMax = Math.max(14, Math.min(20.5, pageW * 0.0255));
-  const maxAllowedByBox = Math.min(responsiveMax, safeH * 0.48, safeW * 0.32);
-  const minBase = Math.max(9.5, Math.min(11, pageW * 0.0145));
+  const responsiveMax = Math.max(21, Math.min(31, pageW * 0.0385));
+  const maxAllowedByBox = Math.min(responsiveMax, safeH * 0.6, safeW * 0.42);
+  const minBase = Math.max(14, Math.min(16.5, pageW * 0.022));
   const baseFontPx = Math.max(minBase, Math.min(maxAllowedByBox, estimatedSize));
   const fontSizePx = Number((baseFontPx * (bubble.fontScale || 1) * globalFontScale).toFixed(1));
 
@@ -73,7 +76,7 @@ export function computeBubbleLayout(
       ? '4px'
       : bubble.regionType === 'sfx'
         ? '8px'
-        : '20%';
+        : '12px';
 
   return {
     topPercent: top,

@@ -1,19 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Loader2,
-  RefreshCw,
-} from 'lucide-react';
-import type {
-  MangaFontStyle,
-  MangaPageItem,
-  ReaderViewMode,
-  SpeechBubble,
-} from '../../types/manga.types.ts';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Loader2, RefreshCw } from 'lucide-react';
+import type { MangaFontStyle, MangaPageItem, ReaderViewMode, SpeechBubble } from '../../types/manga.types.ts';
 import { useBubbleCanvasCleaner } from '../../hooks/useBubbleCanvasCleaner.ts';
 import { BubbleOverlay } from './BubbleOverlay.tsx';
 
@@ -41,26 +28,10 @@ interface MangaPageCardProps {
 }
 
 export function MangaPageCard({
-  page,
-  totalPages,
-  viewMode,
-  isPeekingOriginal,
-  fontStyle,
-  fontScale = 1,
-  onVisible,
-  onManualTranslate,
-  disableAutoLoad = false,
-  deferFirstPageImage = false,
-  onRetryPage,
-  onApplyColors,
-  onSelectBubble,
-  isPagedMode = false,
-  isFocusMode = false,
-  canGoPrev = false,
-  canGoNext = false,
-  onPrevPage,
-  onNextPage,
-  onInViewportCenter,
+  page, totalPages, viewMode, isPeekingOriginal, fontStyle, fontScale = 1,
+  onVisible, onManualTranslate, disableAutoLoad = false, deferFirstPageImage = false,
+  onRetryPage, onApplyColors, onSelectBubble, isPagedMode = false, isFocusMode = false,
+  canGoPrev = false, canGoNext = false, onPrevPage, onNextPage, onInViewportCenter,
 }: MangaPageCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const translatedBoxRef = useRef<HTMLDivElement | null>(null);
@@ -70,30 +41,24 @@ export function MangaPageCard({
   const [dimensions, setDimensions] = useState({ width: 760, height: 1080 });
 
   useEffect(() => {
-    setImgLoaded(false);
+    const img = imgRef.current;
+    setImgLoaded(Boolean(img && img.complete && img.naturalWidth > 0));
   }, [page.displayUrl]);
 
-  const { cleanCanvasRef, refinedBoxes, cleanedBubbleIds } = useBubbleCanvasCleaner(
-    imgRef,
-    imgLoaded,
-    page.displayUrl,
-    page.index,
-    page.bubbles,
-    onApplyColors
+  const { cleanCanvasRef, refinedBoxes, cleanedBubbleIds, sampledColors } = useBubbleCanvasCleaner(
+    imgRef, imgLoaded, page.displayUrl, page.index, page.bubbles, onApplyColors
   );
 
   useEffect(() => {
     if (isPagedMode || disableAutoLoad) return;
     const el = cardRef.current;
     if (!el) return;
-
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) onVisible(page.index);
       },
       { rootMargin: '650px 0px' }
     );
-
     observer.observe(el);
     return () => observer.disconnect();
   }, [page.index, isPagedMode, disableAutoLoad, onVisible]);
@@ -102,14 +67,12 @@ export function MangaPageCard({
     if (isPagedMode || !onInViewportCenter) return;
     const el = cardRef.current;
     if (!el) return;
-
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) onInViewportCenter(page.index);
       },
       { rootMargin: '-35% 0px -35% 0px', threshold: 0.01 }
     );
-
     observer.observe(el);
     return () => observer.disconnect();
   }, [page.index, isPagedMode, onInViewportCenter]);
@@ -117,14 +80,10 @@ export function MangaPageCard({
   useEffect(() => {
     const box = translatedBoxRef.current;
     if (!box) return;
-
     const updateSize = () => {
       const rect = box.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setDimensions({ width: rect.width, height: rect.height });
-      }
+      if (rect.width > 0 && rect.height > 0) setDimensions({ width: rect.width, height: rect.height });
     };
-
     updateSize();
     const ro = new ResizeObserver(updateSize);
     ro.observe(box);
@@ -174,12 +133,14 @@ export function MangaPageCard({
           <BubbleOverlay
             key={bubble.id}
             bubble={bubble}
+            pageIndex={page.index}
             renderedWidth={dimensions.width}
             renderedHeight={dimensions.height}
             fontStyle={fontStyle}
             fontScale={fontScale}
             refinedBox={refinedBoxes[bubble.id]}
             isCanvasCleaned={cleanedBubbleIds.has(bubble.id)}
+            sampledColor={sampledColors[bubble.id]}
             onSelectBubble={(b) => onSelectBubble(page.index, b)}
           />
         ))}
@@ -231,7 +192,6 @@ export function MangaPageCard({
           <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Trang {page.index + 1} / {totalPages}
           </span>
-
           <div className="flex items-center gap-1.5">
             {page.status === 'idle' && (
               <button
@@ -284,10 +244,7 @@ export function MangaPageCard({
       )}
 
       {page.status === 'error' && page.errorMessage && (
-        <div
-          role="alert"
-          className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-        >
+        <div role="alert" className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           {page.errorMessage}
         </div>
       )}
@@ -295,12 +252,7 @@ export function MangaPageCard({
       {viewMode === 'split' ? (
         <div className="grid gap-3 md:grid-cols-2">
           <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-            <img
-              src={page.displayUrl}
-              alt={`Bản gốc trang ${page.index + 1}`}
-              loading="lazy"
-              className="block h-auto w-full select-none"
-            />
+            <img src={page.displayUrl} alt={`Bản gốc trang ${page.index + 1}`} loading="lazy" className="block h-auto w-full select-none" />
           </div>
           {renderTranslatedPane()}
         </div>

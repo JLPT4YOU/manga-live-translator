@@ -8,16 +8,16 @@ export const GEMINI_RESPONSE_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
-          originalText: {
-            type: 'STRING',
-            description:
-              'Complete original text inside this single speech bubble, single lobe of a joined bubble, or narration box.',
-          },
           box_2d: {
             type: 'ARRAY',
             description:
               'Full 2D bounding box [ymin, xmin, ymax, xmax] (0..1000) enclosing ALL characters, vertical columns, furigana, and punctuation (…, !, ?) of originalText from topmost stroke to bottommost stroke and leftmost column to rightmost column inside this bubble/lobe (stay inside the black bubble border).',
             items: { type: 'INTEGER' },
+          },
+          originalText: {
+            type: 'STRING',
+            description:
+              'Complete original text inside this single speech bubble, single lobe of a joined bubble, or narration box.',
           },
           translatedText: {
             type: 'STRING',
@@ -33,7 +33,7 @@ export const GEMINI_RESPONSE_SCHEMA = {
             description: 'True if original text is light-colored on a dark/black background.',
           },
         },
-        required: ['originalText', 'box_2d', 'translatedText', 'regionType', 'isDarkBackground'],
+        required: ['box_2d', 'originalText', 'translatedText', 'regionType', 'isDarkBackground'],
       },
     },
     contextUpdate: {

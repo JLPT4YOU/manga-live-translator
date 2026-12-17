@@ -7,12 +7,14 @@ interface CleanOverlayState {
   signature: string;
   refinedBoxes: Record<string, Box2D>;
   cleanedIds: Set<string>;
+  sampledColors: Record<string, { fillColor: string; textColor: string }>;
 }
 
 const EMPTY_CLEAN_STATE: CleanOverlayState = {
   signature: '',
   refinedBoxes: {},
   cleanedIds: new Set<string>(),
+  sampledColors: {},
 };
 
 /**
@@ -61,6 +63,7 @@ export function useBubbleCanvasCleaner(
         signature: geometrySignature,
         refinedBoxes: {},
         cleanedIds: new Set<string>(),
+        sampledColors: {},
       });
       return;
     }
@@ -69,14 +72,24 @@ export function useBubbleCanvasCleaner(
       signature: geometrySignature,
       refinedBoxes: analysis.refinedBoxes,
       cleanedIds: analysis.cleanedBubbleIds,
+      sampledColors: analysis.sampledColors,
     });
 
-    const needsColorSync = bubbles.some((b) => !b.hidden && (!b.fillColor || !b.textColor));
+    const needsColorSync = bubbles.some((b) => {
+      if (b.hidden) return false;
+      const sampled = analysis.sampledColors[b.id];
+      if (!sampled) return false;
+      return !b.fillColor || !b.textColor || b.textColor !== sampled.textColor;
+    });
     if (needsColorSync) {
       const enriched = bubbles.map((b) => {
         const sampled = analysis.sampledColors[b.id];
-        if (!sampled || (b.fillColor && b.textColor)) return b;
-        return { ...b, fillColor: sampled.fillColor, textColor: sampled.textColor };
+        if (!sampled) return b;
+        return {
+          ...b,
+          fillColor: b.fillColor || sampled.fillColor,
+          textColor: sampled.textColor,
+        };
       });
       onApplyColors(pageIndex, enriched);
     }
@@ -88,5 +101,6 @@ export function useBubbleCanvasCleaner(
     cleanCanvasRef,
     refinedBoxes: isReady ? cleanState.refinedBoxes : EMPTY_CLEAN_STATE.refinedBoxes,
     cleanedBubbleIds: isReady ? cleanState.cleanedIds : EMPTY_CLEAN_STATE.cleanedIds,
+    sampledColors: isReady ? cleanState.sampledColors : EMPTY_CLEAN_STATE.sampledColors,
   };
 }

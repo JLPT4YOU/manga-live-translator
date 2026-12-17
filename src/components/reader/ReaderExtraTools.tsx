@@ -298,9 +298,9 @@ export function ReaderExtraTools({
                 </button>
                 <button
                   type="button"
-                  disabled={fontScale >= 1.3}
+                  disabled={fontScale >= 1.6}
                   onClick={() =>
-                    onFontScaleChange(Math.min(1.3, Number((fontScale + 0.05).toFixed(2))))
+                    onFontScaleChange(Math.min(1.6, Number((fontScale + 0.05).toFixed(2))))
                   }
                   aria-label="Tăng kích thước chữ bản dịch"
                   title="Tăng cỡ chữ"
