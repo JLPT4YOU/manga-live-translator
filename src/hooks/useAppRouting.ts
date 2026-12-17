@@ -53,7 +53,9 @@ export function useAppRouting({
     } else if (portalSurface === 'gallery-detail' && activeGalleryId) {
       document.title = `Truyện #${activeGalleryId} — MangaFlow`;
     } else if (portalSurface === 'library') {
-      document.title = 'Tủ truyện & Lịch sử — MangaFlow';
+      document.title = 'Tủ truyện — MangaFlow';
+    } else if (portalSurface === 'history') {
+      document.title = 'Lịch sử đọc & dịch — MangaFlow';
     } else {
       document.title = 'MangaFlow — Đọc & Dịch Truyện Tranh Trực Tiếp';
     }
@@ -65,6 +67,8 @@ export function useAppRouting({
         navigateToCatalog(route.params, true);
       } else if (route.kind === 'library') {
         navigateToTab('library', true);
+      } else if (route.kind === 'history') {
+        navigateToTab('history', true);
       } else if (route.kind === 'paste') {
         navigateToTab('paste', true);
       } else if (route.kind === 'gallery-detail') {

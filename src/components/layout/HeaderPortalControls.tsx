@@ -1,11 +1,12 @@
 import React from 'react';
-import { Compass, Library, Link2, Search } from 'lucide-react';
+import { Compass, History, Library, Link2, Search } from 'lucide-react';
 import type { PortalTab } from '../../utils/chapterRouter.ts';
 
 interface HeaderPortalControlsProps {
   activePortalTab: PortalTab;
   onSelectPortalTab: (tab: PortalTab) => void;
   bookmarkCount: number;
+  historyCount: number;
   localSearch: string;
   onLocalSearchChange: (val: string) => void;
   onSearchSubmit: (e: React.FormEvent) => void;
@@ -15,15 +16,23 @@ export function HeaderPortalNav({
   activePortalTab,
   onSelectPortalTab,
   bookmarkCount,
-}: Pick<HeaderPortalControlsProps, 'activePortalTab' | 'onSelectPortalTab' | 'bookmarkCount'>) {
+  historyCount,
+}: Pick<
+  HeaderPortalControlsProps,
+  'activePortalTab' | 'onSelectPortalTab' | 'bookmarkCount' | 'historyCount'
+>) {
   const portalTabs: Array<{ id: PortalTab; label: string; Icon: typeof Compass; badge?: number }> = [
     { id: 'catalog', label: 'Khám phá', Icon: Compass },
     { id: 'library', label: 'Tủ truyện', Icon: Library, badge: bookmarkCount || undefined },
+    { id: 'history', label: 'Lịch sử', Icon: History, badge: historyCount || undefined },
     { id: 'paste', label: 'Dán link', Icon: Link2 },
   ];
 
   return (
-    <nav aria-label="Điều hướng chính" className="flex items-center gap-0.5 sm:gap-1">
+    <nav
+      aria-label="Điều hướng chính"
+      className="order-3 grid w-full grid-cols-4 gap-1 sm:order-2 sm:flex sm:w-auto sm:items-center sm:gap-1"
+    >
       {portalTabs.map(({ id, label, Icon, badge }) => {
         const active = activePortalTab === id;
         return (
@@ -32,17 +41,17 @@ export function HeaderPortalNav({
             type="button"
             aria-current={active ? 'page' : undefined}
             onClick={() => onSelectPortalTab(id)}
-            className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors sm:px-2.5 ${
+            className={`inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors sm:justify-start sm:gap-1.5 sm:px-2.5 sm:text-xs ${
               active
                 ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                 : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
             }`}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{label}</span>
+            <span className="truncate">{label}</span>
             {badge ? (
               <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+                className={`hidden rounded-full px-1.5 py-0.2 text-[10px] font-semibold sm:inline-flex ${
                   active
                     ? 'bg-white/20 text-white dark:bg-zinc-900/20 dark:text-zinc-900'
                     : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
@@ -64,7 +73,7 @@ export function HeaderDesktopSearch({
   onSearchSubmit,
 }: Pick<HeaderPortalControlsProps, 'localSearch' | 'onLocalSearchChange' | 'onSearchSubmit'>) {
   return (
-    <form onSubmit={onSearchSubmit} className="hidden max-w-sm flex-1 md:flex">
+    <form onSubmit={onSearchSubmit} className="order-3 hidden max-w-xs flex-1 md:flex lg:max-w-sm">
       <div className="relative w-full">
         <Search
           className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"

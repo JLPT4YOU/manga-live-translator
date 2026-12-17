@@ -80,7 +80,12 @@ export function usePortalState({
       setActiveGalleryId(null);
       setSurface(tab);
       if (!skipPush) {
-        pushAppRoute(tab === 'library' ? '/library' : '/paste');
+        const pathByTab: Record<Exclude<PortalTab, 'catalog'>, string> = {
+          library: '/library',
+          history: '/history',
+          paste: '/paste',
+        };
+        pushAppRoute(pathByTab[tab]);
       }
     },
     [catalogParams, navigateToCatalog, onClearReader]

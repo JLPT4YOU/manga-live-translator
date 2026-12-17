@@ -12,7 +12,7 @@ interface GalleryCardProps {
   removeLabel?: string;
 }
 
-const LANG_BADGE: Record<GalleryLanguage, { label: string; className: string } | null> = {
+export const LANG_BADGE: Record<GalleryLanguage, { label: string; className: string } | null> = {
   japanese: {
     label: 'JP',
     className: 'bg-rose-600/90 text-white',

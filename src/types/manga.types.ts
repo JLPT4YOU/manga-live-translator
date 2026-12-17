@@ -1,3 +1,5 @@
+import type { GalleryLanguage } from './nhentai.types.ts';
+
 export type BubbleRegionType = 'bubble' | 'narration' | 'sfx';
 
 export interface CharacterRelation {
@@ -95,4 +97,7 @@ export interface ChapterMeta {
   filteredWebpCount?: number;
   lastPageIndex?: number;
   galleryId?: number;
+  coverUrl?: string;
+  language?: GalleryLanguage;
+  artists?: string[];
 }

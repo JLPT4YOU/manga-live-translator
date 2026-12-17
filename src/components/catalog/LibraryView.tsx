@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bookmark, Clock, Search, X } from 'lucide-react';
 import type { BookmarkedGallery, GalleryLanguage } from '../../types/nhentai.types.ts';
 import type { CachedChapterRecord } from '../../utils/chapterCacheDb.ts';
@@ -6,8 +6,10 @@ import {
   bookmarkToGallerySummary,
   getTranslatedPagesByGalleryId,
 } from '../../utils/localLibraryStore.ts';
-import { HistoryList } from '../hero/HistoryList.tsx';
 import { GalleryCard } from './GalleryCard.tsx';
+import { PaginationBar } from './PaginationBar.tsx';
+
+const ITEMS_PER_PAGE = 24;
 
 type LibrarySortMode = 'recent' | 'title' | 'pages' | 'translated';
 type LibraryLangFilter = 'all' | Exclude<GalleryLanguage, 'unknown'>;
@@ -19,9 +21,6 @@ interface LibraryViewProps {
   onRemoveBookmark: (galleryId: number) => void;
   onSelectArtist?: (artist: string) => void;
   onBrowseCatalog?: () => void;
-  onOpenHistoryItem: (record: CachedChapterRecord) => void;
-  onRenameHistoryItem: (sourceUrl: string, newTitle: string) => void;
-  onDeleteHistoryItem: (sourceUrl: string) => void;
 }
 
 const SORT_OPTIONS: Array<{ id: LibrarySortMode; label: string }> = [
@@ -45,13 +44,15 @@ export function LibraryView({
   onRemoveBookmark,
   onSelectArtist,
   onBrowseCatalog,
-  onOpenHistoryItem,
-  onRenameHistoryItem,
-  onDeleteHistoryItem,
 }: LibraryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<LibrarySortMode>('recent');
   const [langFilter, setLangFilter] = useState<LibraryLangFilter>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, sortMode, langFilter]);
 
   const translatedByGalleryId = useMemo(
     () => getTranslatedPagesByGalleryId(history),
@@ -84,6 +85,18 @@ export function LibraryView({
       return (b.savedAt || 0) - (a.savedAt || 0);
     });
   }, [bookmarks, searchQuery, sortMode, langFilter, translatedByGalleryId]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredBookmarks.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedBookmarks = useMemo(
+    () =>
+      filteredBookmarks.slice(
+        (safePage - 1) * ITEMS_PER_PAGE,
+        safePage * ITEMS_PER_PAGE
+      ),
+    [filteredBookmarks, safePage]
+  );
 
   const hasActiveFilter = Boolean(searchQuery.trim() || langFilter !== 'all' || sortMode !== 'recent');
 
@@ -222,30 +235,30 @@ export function LibraryView({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {filteredBookmarks.map((item) => (
-              <GalleryCard
-                key={item.id}
-                gallery={bookmarkToGallerySummary(item)}
-                isBookmarked
-                translatedPagesCount={translatedByGalleryId.get(item.id) || 0}
-                onSelect={onSelectGallery}
-                onSelectArtist={onSelectArtist}
-                onRemove={onRemoveBookmark}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+              {paginatedBookmarks.map((item) => (
+                <GalleryCard
+                  key={item.id}
+                  gallery={bookmarkToGallerySummary(item)}
+                  isBookmarked
+                  translatedPagesCount={translatedByGalleryId.get(item.id) || 0}
+                  onSelect={onSelectGallery}
+                  onSelectArtist={onSelectArtist}
+                  onRemove={onRemoveBookmark}
+                />
+              ))}
+            </div>
+
+            <PaginationBar
+              currentPage={safePage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              ariaLabel="Phân trang tủ truyện"
+            />
+          </>
         )}
       </section>
-
-      <div className="mt-8">
-        <HistoryList
-          history={history}
-          onOpenItem={onOpenHistoryItem}
-          onRenameItem={onRenameHistoryItem}
-          onDeleteItem={onDeleteHistoryItem}
-        />
-      </div>
     </main>
   );
 }

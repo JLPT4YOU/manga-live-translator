@@ -1,7 +1,7 @@
 import type { ChapterMeta } from '../types/manga.types.ts';
 import type { GallerySortMode } from '../types/nhentai.types.ts';
 
-export type PortalTab = 'catalog' | 'library' | 'paste';
+export type PortalTab = 'catalog' | 'library' | 'history' | 'paste';
 
 export interface CatalogQueryParams {
   q?: string;
@@ -18,6 +18,7 @@ export interface CatalogQueryParams {
 export type ParsedRoute =
   | { kind: 'catalog'; params: CatalogQueryParams }
   | { kind: 'library' }
+  | { kind: 'history' }
   | { kind: 'paste' }
   | { kind: 'gallery-detail'; galleryId: number }
   | { kind: 'gallery-read'; galleryId: number; pageIndex: number }
@@ -34,6 +35,13 @@ const VALID_SORTS = new Set<GallerySortMode>([
 ]);
 
 const VALID_LANGS = new Set(['all', 'japanese', 'english', 'chinese']);
+
+export function extractGalleryIdFromSourceUrl(sourceUrl: string): number | null {
+  const match = sourceUrl.match(/nhentai\.net\/g\/(\d+)/i);
+  if (!match) return null;
+  const id = Number.parseInt(match[1], 10);
+  return Number.isFinite(id) && id > 0 ? id : null;
+}
 
 /**
  * Parse quick gallery code (#177013, 177013, g/177013, https://nhentai.net/g/177013).
@@ -158,6 +166,10 @@ export function parseLocationRoute(
 
   if (segments[0] === 'library') {
     return { kind: 'library' };
+  }
+
+  if (segments[0] === 'history') {
+    return { kind: 'history' };
   }
 
   if (segments[0] === 'paste') {

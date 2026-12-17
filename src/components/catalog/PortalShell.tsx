@@ -9,6 +9,7 @@ import { HeaderBar } from '../layout/HeaderBar.tsx';
 import { HeroLauncher } from '../hero/HeroLauncher.tsx';
 import { CatalogView } from '../catalog/CatalogView.tsx';
 import { GalleryDetailView } from '../catalog/GalleryDetailView.tsx';
+import { HistoryView } from '../catalog/HistoryView.tsx';
 import { LibraryView } from '../catalog/LibraryView.tsx';
 
 interface PortalShellProps {
@@ -106,6 +107,7 @@ export function PortalShell({
         activePortalTab={surface === 'gallery-detail' ? 'catalog' : surface}
         onSelectPortalTab={onNavigateTab}
         bookmarkCount={bookmarks.length}
+        historyCount={history.length}
         searchDraft={catalogParams.q || ''}
         onSearchSubmit={onSearchSubmit}
         onRandomGallery={onRandomGallery}
@@ -170,9 +172,20 @@ export function PortalShell({
           onRemoveBookmark={onRemoveBookmark}
           onSelectArtist={(artist) => onNavigateCatalog({ artist, page: 1 })}
           onBrowseCatalog={() => onNavigateCatalog({})}
-          onOpenHistoryItem={onOpenHistoryItem}
-          onRenameHistoryItem={onRenameHistoryItem}
-          onDeleteHistoryItem={onDeleteHistoryItem}
+        />
+      )}
+
+      {surface === 'history' && (
+        <HistoryView
+          history={history}
+          bookmarks={bookmarks}
+          settings={settings}
+          onOpenItem={onOpenHistoryItem}
+          onRenameItem={onRenameHistoryItem}
+          onDeleteItem={onDeleteHistoryItem}
+          onSelectArtist={(artist) => onNavigateCatalog({ artist, page: 1 })}
+          onBrowseCatalog={() => onNavigateCatalog({})}
+          onSwitchToPaste={() => onNavigateTab('paste')}
         />
       )}
 
@@ -188,10 +201,8 @@ export function PortalShell({
           hasActiveApiKey={hasActiveApiKey}
           webpOnly={settings.webpOnly}
           onWebpOnlyChange={onWebpOnlyChange}
-          history={history}
-          onOpenHistoryItem={onOpenHistoryItem}
-          onRenameHistoryItem={onRenameHistoryItem}
-          onDeleteHistoryItem={onDeleteHistoryItem}
+          historyCount={history.length}
+          onOpenHistory={() => onNavigateTab('history')}
         />
       )}
     </>

@@ -1,4 +1,5 @@
 import type { ChapterMeta, MangaPageItem, SpeechBubble } from '../types/manga.types.ts';
+import { extractGalleryIdFromSourceUrl } from './chapterRouter.ts';
 import { formatSmartChapterTitle } from './smartTitle.ts';
 
 export interface CachedChapterRecord {
@@ -9,6 +10,7 @@ export interface CachedChapterRecord {
   doneCount: number;
   totalPages: number;
   lastPageIndex?: number;
+  firstPageUrl?: string;
 }
 
 const DB_NAME = 'mangaflow_cache_v1';
@@ -94,6 +96,7 @@ export async function getCachedChapter(sourceUrl: string): Promise<CachedChapter
             sourceUrl: data.chapter.source_url,
             referer,
             strategy: data.chapter.strategy,
+            galleryId: extractGalleryIdFromSourceUrl(data.chapter.source_url) ?? undefined,
             lastPageIndex: data.chapter.last_page_index || 0,
           },
           pages,
@@ -101,6 +104,7 @@ export async function getCachedChapter(sourceUrl: string): Promise<CachedChapter
           doneCount: pages.filter((p) => p.status === 'done').length,
           totalPages: pages.length,
           lastPageIndex: data.chapter.last_page_index || 0,
+          firstPageUrl: pages[0]?.originalUrl,
         };
       }
     }
@@ -151,6 +155,7 @@ export async function saveCachedChapter(
     doneCount: sanitizedPages.filter((p) => p.status === 'done').length,
     totalPages: sanitizedPages.length,
     lastPageIndex: meta.lastPageIndex || 0,
+    firstPageUrl: sanitizedPages[0]?.originalUrl || sanitizedPages[0]?.displayUrl,
   };
 
   // 1. Save to local IndexedDB
@@ -224,21 +229,28 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
         }>;
       };
       if (data.enabled && Array.isArray(data.chapters)) {
-        return data.chapters.map((c) => ({
-          sourceUrl: c.source_url,
-          meta: {
-            title: resolveCachedTitle(c.title, c.source_url),
+        return data.chapters.map((c) => {
+          const galleryId = extractGalleryIdFromSourceUrl(c.source_url) ?? undefined;
+          const firstPageUrl =
+            Array.isArray(c.pages_urls) && c.pages_urls.length > 0 ? c.pages_urls[0] : undefined;
+          return {
             sourceUrl: c.source_url,
-            referer: c.referer,
-            strategy: c.strategy,
+            meta: {
+              title: resolveCachedTitle(c.title, c.source_url),
+              sourceUrl: c.source_url,
+              referer: c.referer,
+              strategy: c.strategy,
+              galleryId,
+              lastPageIndex: c.last_page_index || 0,
+            },
+            pages: [],
+            updatedAt: Date.parse(c.updated_at) || Date.now(),
+            doneCount: c.done_pages,
+            totalPages: c.total_pages,
             lastPageIndex: c.last_page_index || 0,
-          },
-          pages: [],
-          updatedAt: Date.parse(c.updated_at) || Date.now(),
-          doneCount: c.done_pages,
-          totalPages: c.total_pages,
-          lastPageIndex: c.last_page_index || 0,
-        }));
+            firstPageUrl,
+          };
+        });
       }
     }
   } catch {
@@ -261,7 +273,11 @@ export async function listChapterHistory(): Promise<CachedChapterRecord[]> {
         meta: {
           ...rec.meta,
           title: formatSmartChapterTitle(rec.meta?.title || '', rec.sourceUrl),
+          galleryId:
+            rec.meta?.galleryId ?? extractGalleryIdFromSourceUrl(rec.sourceUrl) ?? undefined,
         },
+        firstPageUrl:
+          rec.firstPageUrl || rec.pages?.[0]?.originalUrl || rec.pages?.[0]?.displayUrl,
       }));
   } catch {
     return [];

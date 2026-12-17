@@ -35,6 +35,7 @@ interface HeaderBarProps {
   activePortalTab?: PortalTab;
   onSelectPortalTab?: (tab: PortalTab) => void;
   bookmarkCount?: number;
+  historyCount?: number;
   searchDraft?: string;
   onSearchSubmit?: (rawQuery: string) => void;
   onRandomGallery?: () => void;
@@ -58,6 +59,7 @@ export function HeaderBar({
   activePortalTab = 'catalog',
   onSelectPortalTab,
   bookmarkCount = 0,
+  historyCount = 0,
   searchDraft = '',
   onSearchSubmit,
   onRandomGallery,
@@ -92,33 +94,36 @@ export function HeaderBar({
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/95 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/95">
-      <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-2.5 sm:px-4">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
-          <button
-            type="button"
-            onClick={onResetHome}
-            title="Về trang chủ MangaFlow"
-            aria-label="Về trang chủ MangaFlow"
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg text-left transition-colors hover:text-blue-600 dark:hover:text-blue-400"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
-              <BookOpen className="h-4 w-4" aria-hidden="true" />
+      <div
+        className={`mx-auto flex max-w-7xl items-center justify-between gap-x-1.5 gap-y-1.5 px-2 sm:h-12 sm:flex-nowrap sm:gap-2.5 sm:px-4 ${
+          hasChapter ? 'h-12 flex-nowrap' : 'flex-wrap py-1.5 sm:py-0'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={onResetHome}
+          title="Về trang chủ MangaFlow"
+          aria-label="Về trang chủ MangaFlow"
+          className="order-1 inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg text-left transition-colors hover:text-blue-600 dark:hover:text-blue-400"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+          </span>
+          {!hasChapter && (
+            <span className="text-sm font-bold tracking-tight text-zinc-900 sm:hidden lg:inline lg:text-base dark:text-zinc-100">
+              MangaFlow
             </span>
-            {!hasChapter && (
-              <span className="hidden text-sm font-bold tracking-tight text-zinc-900 sm:inline sm:text-base dark:text-zinc-100">
-                MangaFlow
-              </span>
-            )}
-          </button>
-
-          {!hasChapter && onSelectPortalTab && (
-            <HeaderPortalNav
-              activePortalTab={activePortalTab}
-              onSelectPortalTab={onSelectPortalTab}
-              bookmarkCount={bookmarkCount}
-            />
           )}
-        </div>
+        </button>
+
+        {!hasChapter && onSelectPortalTab && (
+          <HeaderPortalNav
+            activePortalTab={activePortalTab}
+            onSelectPortalTab={onSelectPortalTab}
+            bookmarkCount={bookmarkCount}
+            historyCount={historyCount}
+          />
+        )}
 
         {hasChapter && children}
 
@@ -130,7 +135,7 @@ export function HeaderBar({
           />
         )}
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <div className="order-2 ml-auto flex shrink-0 items-center gap-1 sm:order-4 sm:ml-0 sm:gap-1.5">
           {!hasChapter && onRandomGallery && (
             <button
               type="button"

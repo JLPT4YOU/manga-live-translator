@@ -1,7 +1,5 @@
 import React from 'react';
-import { AlertCircle, ArrowRight, BookOpen, KeyRound, Link2, Loader2 } from 'lucide-react';
-import type { CachedChapterRecord } from '../../utils/chapterCacheDb.ts';
-import { HistoryList } from './HistoryList.tsx';
+import { AlertCircle, ArrowRight, BookOpen, History, KeyRound, Link2, Loader2 } from 'lucide-react';
 
 interface HeroLauncherProps {
   urlInput: string;
@@ -14,10 +12,8 @@ interface HeroLauncherProps {
   hasActiveApiKey: boolean;
   webpOnly: boolean;
   onWebpOnlyChange: (val: boolean) => void;
-  history: CachedChapterRecord[];
-  onOpenHistoryItem: (record: CachedChapterRecord) => void;
-  onRenameHistoryItem: (sourceUrl: string, newTitle: string) => void;
-  onDeleteHistoryItem: (sourceUrl: string) => void;
+  historyCount: number;
+  onOpenHistory: () => void;
 }
 
 export function HeroLauncher({
@@ -31,10 +27,8 @@ export function HeroLauncher({
   hasActiveApiKey,
   webpOnly,
   onWebpOnlyChange,
-  history,
-  onOpenHistoryItem,
-  onRenameHistoryItem,
-  onDeleteHistoryItem,
+  historyCount,
+  onOpenHistory,
 }: HeroLauncherProps) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
@@ -108,14 +102,27 @@ export function HeroLauncher({
         )}
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3.5 dark:border-zinc-800">
-          <button
-            type="button"
-            onClick={onLoadDemo}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-          >
-            <BookOpen className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-            <span>Đọc thử chương mẫu</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onLoadDemo}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+              <span>Đọc thử chương mẫu</span>
+            </button>
+
+            {historyCount > 0 && (
+              <button
+                type="button"
+                onClick={onOpenHistory}
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <History className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                <span>Lịch sử đọc dịch ({historyCount})</span>
+              </button>
+            )}
+          </div>
 
           {!hasActiveApiKey && (
             <button
@@ -129,13 +136,6 @@ export function HeroLauncher({
           )}
         </div>
       </div>
-
-      <HistoryList
-        history={history}
-        onOpenItem={onOpenHistoryItem}
-        onRenameItem={onRenameHistoryItem}
-        onDeleteItem={onDeleteHistoryItem}
-      />
     </main>
   );
 }

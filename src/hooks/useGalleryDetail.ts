@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ChapterMeta, MangaPageItem, TranslatorSettings } from '../types/manga.types.ts';
 import type { GalleryDetail, GalleryDetailResponse, GallerySummary } from '../types/nhentai.types.ts';
 import type { CachedChapterRecord } from '../utils/chapterCacheDb.ts';
-import { proxiedNhImage } from '../utils/localLibraryStore.ts';
+import { proxiedNhImage, writeNhCoverCacheEntries } from '../utils/localLibraryStore.ts';
 import { buildNhAuthHeaders } from './useGalleryCatalog.ts';
 
 export function buildReaderPayloadFromGallery(
@@ -47,6 +47,9 @@ export function buildReaderPayloadFromGallery(
     referer: 'https://nhentai.net/',
     strategy: 'nhentai-v2',
     galleryId: gallery.id,
+    coverUrl: gallery.coverUrl || existingCached?.meta?.coverUrl,
+    language: gallery.language || existingCached?.meta?.language,
+    artists: gallery.artists.length > 0 ? gallery.artists : existingCached?.meta?.artists,
     lastPageIndex: existingCached?.lastPageIndex ?? existingCached?.meta?.lastPageIndex ?? 0,
   };
 
@@ -86,6 +89,18 @@ export function useGalleryDetail(
         }
         setGallery(data.gallery);
         setRelated(data.related || []);
+        if (data.gallery.coverUrl) {
+          writeNhCoverCacheEntries([
+            {
+              id: data.gallery.id,
+              meta: {
+                coverUrl: data.gallery.coverUrl,
+                language: data.gallery.language,
+                artists: data.gallery.artists,
+              },
+            },
+          ]);
+        }
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
